@@ -168,6 +168,7 @@ export function useRunList(refreshKey: unknown) {
         // run_id starts with the run's start time (run_YYYYMMDD_HHMMSS), so it orders every run, failed ones included.
         const entries = [...byId.values()].sort((a, b) => b.run_id.localeCompare(a.run_id));
         const reason = (r: PromiseSettledResult<unknown>) =>
+          // The local list is optional away from the model computer; the cloud list is what matters there.
           r.status === "rejected" ? (r.reason instanceof ApiError && r.reason.offline ? null : String(r.reason?.message ?? r.reason)) : null;
         setState({ entries, localError: reason(local), cloudError: reason(remote) });
       },

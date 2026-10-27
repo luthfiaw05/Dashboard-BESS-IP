@@ -6,7 +6,7 @@ import { Cloud, HardDrive } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { Button, Card, Notice, PageHeader } from "@/components/ui";
 import { cloud, saveRunToCloud, useRunList } from "@/lib/cloud";
-import { OPTIMIZATION_MODES } from "@/lib/model";
+import { OPTIMIZATION_MODES, fmtDateTime } from "@/lib/model";
 
 export default function HistoryPage() {
   const { setSelectedRunId, activeRun } = useAppState();
@@ -64,7 +64,7 @@ export default function HistoryPage() {
               {entries?.map((r) => (
                 <tr key={r.run_id} className="border-t border-gray-alpha-400">
                   <td className="px-4 py-2 font-medium">{r.run_id}</td>
-                  <td className="px-4 py-2 tabular-nums text-gray-900">{r.created_at?.slice(0, 19).replace("T", " ") ?? "—"}</td>
+                  <td className="px-4 py-2 tabular-nums text-gray-900">{fmtDateTime(r.created_at)}</td>
                   <td className="px-4 py-2">{r.load_source ?? "—"}</td>
                   <td className="px-4 py-2">{OPTIMIZATION_MODES.find((m) => m.value === r.optimization_mode)?.label ?? "—"}</td>
                   <td className="px-4 py-2">{r.termination_condition ?? "—"}</td>

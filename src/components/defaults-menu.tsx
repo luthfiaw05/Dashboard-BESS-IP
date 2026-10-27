@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Download, Eraser, History, Settings, SlidersHorizontal, Upload } from "lucide-react";
+import { ArrowLeft, Check, Download, Eraser, History, Settings, SlidersHorizontal, TriangleAlert, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ApiError, api } from "@/lib/api";
 import { loadRunForm, useRunList } from "@/lib/cloud";
+import { migrateForm } from "@/lib/form-compatibility";
 import type { Form } from "@/lib/model";
+import { missingInputs } from "@/lib/progress";
 import { applySettings, clearSettings, useTemplates } from "@/lib/templates";
 
 const SETTINGS_FILE = "simulation_settings.json";
@@ -18,7 +20,7 @@ export function DefaultsMenu() {
   const { data: templates, error } = useTemplates();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "restore">("menu");
-  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const cancelClear = useCallback(() => setConfirmClear(false), []);
   const root = useRef<HTMLDivElement>(null);
@@ -43,6 +45,25 @@ export function DefaultsMenu() {
     setView("menu");
   };
 
+  // Load saved inputs (import or restore), then say honestly whether they are complete.
+  // Partial snapshots are kept as they are: nothing is filled in with made-up defaults.
+  const loadSaved = (saved: Partial<Form>, source: string, extra = "") => {
+    replace(saved);
+    const missing = missingInputs(migrateForm(saved));
+    setView("menu");
+    if (!missing.length) {
+      setNotice({ tone: "ok", text: `Loaded from ${source}.${extra ? ` ${extra}` : ""}` });
+      return;
+    }
+    const shown = missing.slice(0, 3).join("; ");
+    setNotice({
+      tone: "warn",
+      text: `Partly loaded from ${source}: ${missing.length} input${missing.length > 1 ? "s" : ""} still missing (${shown}${
+        missing.length > 3 ? "; …" : ""
+      }). Steps with an orange number need attention.${extra ? ` ${extra}` : ""}`,
+    });
+  };
+
   const exportSettings = () => {
     const blob = new Blob([JSON.stringify({ app: "bess-ip-dashboard", version: 1, exported_at: new Date().toISOString(), form }, null, 2)], {
       type: "application/json",
@@ -64,16 +85,14 @@ export function DefaultsMenu() {
         data && typeof data === "object" && (data.schema === "pln_dispatch_settings" || "input_settings" in data || Array.isArray(data.generators));
       if (share03) {
         const { form: converted, notices } = await api.importShare03(text);
-        replace(converted as Partial<Form>);
-        finish(notices.length ? `Imported ${file.name}. ${notices.join(" ")}` : `Imported ${file.name} (share_03 format)`);
+        loadSaved(converted as Partial<Form>, `${file.name} (share_03)`, notices.join(" "));
         return;
       }
       const imported = data && typeof data === "object" && "form" in data ? data.form : data;
       if (!imported || typeof imported !== "object" || !("load" in imported) || !("solver" in imported)) {
         throw new Error("This file has no dashboard or share_03 settings.");
       }
-      replace(imported as Partial<Form>);
-      finish(`Imported ${file.name}`);
+      loadSaved(imported as Partial<Form>, file.name);
     } catch (e) {
       const text =
         e instanceof SyntaxError
@@ -183,16 +202,19 @@ export function DefaultsMenu() {
           ) : (
             <RestorePanel
               onBack={() => setView("menu")}
-              onRestore={(runId, restored) => {
-                replace(restored as Partial<Form>);
-                finish(`Inputs restored from ${runId}`);
-              }}
+              onRestore={(runId, restored) => loadSaved(restored as Partial<Form>, runId)}
             />
           )}
           {notice && (
-            <p className={`mx-2 mt-1 mb-1 flex items-center gap-1.5 text-label-12 ${notice.tone === "ok" ? "text-green-900" : "text-red-900"}`}>
-              {notice.tone === "ok" && <Check size={13} aria-hidden />}
-              {notice.text}
+            <p
+              role="status"
+              className={`mx-2 mt-1 mb-1 flex items-start gap-1.5 text-label-12 ${
+                notice.tone === "ok" ? "text-green-900" : notice.tone === "warn" ? "text-amber-900" : "text-red-900"
+              }`}
+            >
+              {notice.tone === "ok" && <Check size={13} className="mt-px shrink-0" aria-hidden />}
+              {notice.tone === "warn" && <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />}
+              <span>{notice.text}</span>
             </p>
           )}
         </div>

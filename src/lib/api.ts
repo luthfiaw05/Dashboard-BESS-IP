@@ -9,17 +9,20 @@ export class ApiError extends Error {
   }
 }
 
-export const OFFLINE_MESSAGE = "The model cannot be reached. Start its backend on the model computer.";
+export const OFFLINE_MESSAGE =
+  "The model computer isn't reachable from this site, so files, templates and cost fits can't be loaded here. Use the dashboard on the model computer, or connect its backend.";
+const TIMEOUT_MESSAGE = "The model computer didn't answer in time. Try again.";
 
-// Errors worth showing inline. An offline backend is not shown on every page;
-// it only surfaces when a run is started (see startRun in app-state).
-export const errorText = (e: unknown) => (e instanceof ApiError ? (e.offline ? null : e.message) : String(e));
+// Message for a failed request, including "not reachable": user actions must never fail silently.
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+async function call<T>(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, init);
-  } catch {
+    res = await fetch(path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    // A timeout means the backend is there but slow; anything else means it can't be reached.
+    if (e instanceof DOMException && e.name === "TimeoutError") throw new ApiError(TIMEOUT_MESSAGE);
     throw new ApiError(OFFLINE_MESSAGE, true);
   }
   // The Next.js proxy answers with a plain-text 5xx when nothing listens on port 8000.
@@ -106,7 +109,7 @@ export const api = {
   upload: (file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return call<{ upload_id: string; upload_name: string }>("/api/uploads", { method: "POST", body });
+    return call<{ upload_id: string; upload_name: string }>("/api/uploads", { method: "POST", body }, 120_000);
   },
   inspect: (spec: LoadSpec) =>
     post<{ columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string; delimiter_detected?: boolean }>(
@@ -129,7 +132,7 @@ export const api = {
   startRun: (payload: unknown) => post<RunState>("/api/runs", payload),
   runs: () => call<RunListItem[]>("/api/runs"),
   run: (id: string) => call<RunState>(`/api/runs/${encodeURIComponent(id)}`),
-  results: (id: string) => call<RunResults>(`/api/runs/${encodeURIComponent(id)}/results`),
+  results: (id: string) => call<RunResults>(`/api/runs/${encodeURIComponent(id)}/results`, undefined, 120_000),
   // share_03 simulation_settings.json / run_parameters.json → dashboard form (converted by the backend).
   importShare03: (text: string) =>
     call<{ form: unknown; notices: string[] }>("/api/settings/import", {

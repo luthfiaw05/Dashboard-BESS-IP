@@ -293,15 +293,15 @@ function UploadBox({
   current: string;
   onUploaded: (u: { upload_id: string; upload_name: string }) => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ file: string; message: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null); // name of the file being uploaded
   return (
     <div className="flex flex-col gap-2">
       <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-dashed border-gray-500 px-4 py-3.5 hover:bg-background-200">
         <span className="min-w-0">
-          <span className="block truncate text-label-14 font-medium">{current || "Load profile"}</span>
+          <span className="block truncate text-label-14 font-medium">{busy || current || "Load profile"}</span>
           <span className="block text-label-12 text-gray-900">
-            {current ? "Uploaded. Click to replace file." : ".csv format, one row per time step"}
+            {busy ? "Uploading…" : current ? "Uploaded. Click to replace the file." : ".csv format, one row per time step"}
           </span>
         </span>
         <span className="inline-flex h-8 shrink-0 items-center gap-2 rounded-sm bg-background-100 px-3 text-button-14 shadow-border">
@@ -311,24 +311,29 @@ function UploadBox({
         <input
           type="file"
           accept=".csv"
-          disabled={busy}
+          disabled={busy !== null}
           className="sr-only"
           onChange={async (e) => {
             const f = e.target.files?.[0];
+            e.target.value = ""; // allow picking the same file again after a failure
             if (!f) return;
-            setBusy(true);
+            setBusy(f.name);
             setError(null);
             try {
               onUploaded(await api.upload(f));
             } catch (err) {
-              setError(errorText(err));
+              setError({ file: f.name, message: errorText(err) });
             } finally {
-              setBusy(false);
+              setBusy(null);
             }
           }}
         />
       </label>
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && (
+        <Notice tone="error">
+          <span className="font-medium">{error.file} was not uploaded.</span> {error.message}
+        </Notice>
+      )}
     </div>
   );
 }

@@ -171,6 +171,14 @@ export default function BessPage() {
             </div>
           </SettingRow>
         </div>
+        {off && (p.tml_enabled || p.ramp_enabled) && (
+          <div className="border-b border-gray-alpha-400 px-5 py-3">
+            <Notice tone="warning">
+              The joint rules combine the thermal plant with the BESS, and the model rejects them while BESS is excluded from the
+              run. Switch on “Include in run” above, or switch these rules off.
+            </Notice>
+          </div>
+        )}
         <ToggleRow
           label="Joint technical minimum load (TML)"
           param="paired_tml_constraint_enabled"

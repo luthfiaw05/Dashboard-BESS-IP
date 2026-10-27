@@ -135,16 +135,11 @@ export default function SolverPage() {
                   onChange={(v) => set({ fixed_bess_power_mw: v })}
                 />
               </Field>
-              <Field label="Fixed BESS energy" param="fixed_bess_energy_mwh" unit="MWh" help="Empty = power × BESS duration">
-                <NumInput
-                  value={s.fixed_bess_energy_mwh ?? null}
-                  min={0}
-                  disabled={!form.bess.enabled}
-                  placeholder={
-                    s.fixed_bess_power_mw !== null && form.bess.max_hours !== null ? fmt(s.fixed_bess_power_mw * form.bess.max_hours) : "—"
-                  }
-                  onChange={(v) => set({ fixed_bess_energy_mwh: v })}
-                />
+              {/* The engine requires energy = power × BESS duration (model.py), so this is derived, not entered. */}
+              <Field label="Fixed BESS energy" param="fixed_bess_energy_mwh" help="= fixed power × BESS duration">
+                <span className="flex h-8 items-center rounded-sm bg-background-200 px-2.5 text-label-13 tabular-nums shadow-border">
+                  {s.fixed_bess_power_mw !== null && form.bess.max_hours !== null ? `${fmt(s.fixed_bess_power_mw * form.bess.max_hours)} MWh` : "—"}
+                </span>
               </Field>
               <Field label="Number of windows" param="rolling_horizon_windows" unit="2–100">
                 <NumInput value={s.rolling_horizon_windows} min={2} max={100} step={1} onChange={(v) => set({ rolling_horizon_windows: v })} />

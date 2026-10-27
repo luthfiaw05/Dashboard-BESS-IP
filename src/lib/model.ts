@@ -276,14 +276,34 @@ export function toPayload(form: Form) {
         ),
       })),
     },
-    solver: { ...form.solver, piecewise_segments: form.solver.piecewise_segments ?? 15 },
+    // Fixed energy is always power × BESS duration in the engine; null lets it derive that
+    // instead of rejecting a stale or hand-typed value.
+    solver: { ...form.solver, piecewise_segments: form.solver.piecewise_segments ?? 15, fixed_bess_energy_mwh: null },
     // Preserve the restore-from-history feature being developed alongside this update.
     dashboard_form: form,
   };
 }
 
 // signDisplay "negative" keeps solver residuals such as -1e-9 from showing as "-0".
-const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2, signDisplay: "negative" });
+// en-US (1,234.56) everywhere, matching the model's comparison tables.
+const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, signDisplay: "negative" });
+
+// Stored timestamps carry their offset (UTC in Supabase, +07:00 locally); show them in WIB.
+const wib = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+export const fmtDateTime = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${wib.format(d).replace(",", "")} WIB`;
+};
 export const fmt = (x: number) => nf.format(x);
 export const fmtOrDash = (x: unknown) => {
   const n = typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" ? Number(x) : NaN;

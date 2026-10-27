@@ -116,6 +116,8 @@ function bess(f: Form): StepStatus {
     if (!(typeof b.discount_rate_pct === "number" && b.discount_rate_pct >= 0 && b.discount_rate_pct < 100)) missing.push("Discount rate 0–100 %");
     if (!(typeof b.lifetime_years === "number" && b.lifetime_years > 0)) missing.push("Economic lifetime > 0");
   }
+  // model.py: joint PLTU + BESS rules raise an error when BESS is not in the run.
+  if (!b.enabled && (p.tml_enabled || p.ramp_enabled)) missing.push("Joint TML/ramp rules need BESS included in the run");
   if ((p.tml_enabled || p.ramp_enabled) && !activeGeneratorIds(f).includes(p.generator_id)) missing.push("Paired PLTU");
   if (p.tml_enabled && !inRange(p.tml_minimum_pct, 0, 100)) missing.push("Combined TML 0–100 %");
   if (p.ramp_enabled && !(typeof p.ramp_mw_per_min === "number" && p.ramp_mw_per_min >= 0)) missing.push("Combined ramp ≥ 0");
@@ -159,7 +161,6 @@ function solver(f: Form): StepStatus {
     const max = f.bess.p_nom_max_mw;
     if (!(typeof s.fixed_bess_power_mw === "number" && s.fixed_bess_power_mw >= 0)) missing.push("Fixed BESS power");
     else if (typeof max === "number" && s.fixed_bess_power_mw > max) missing.push("Fixed BESS power ≤ BESS maximum power");
-    if (typeof s.fixed_bess_energy_mwh === "number" && s.fixed_bess_energy_mwh < 0) missing.push("Fixed BESS energy ≥ 0");
     if (!inRange(s.rolling_horizon_windows, 2, 100)) missing.push("Number of windows 2–100");
     if (!(typeof s.rolling_horizon_overlap_hours === "number" && s.rolling_horizon_overlap_hours >= 0)) missing.push("Look-ahead overlap ≥ 0");
   }
@@ -177,4 +178,12 @@ const CHECKS: Record<string, (f: Form) => StepStatus> = {
 
 export function stepStatus(form: Form, href: string): StepStatus | null {
   return CHECKS[href]?.(form) ?? null;
+}
+
+// Everything still missing across all steps, e.g. to report a partial restore/import.
+export function missingInputs(form: Form): string[] {
+  return Object.values(CHECKS).flatMap((check) => {
+    const s = check(form);
+    return s.state === "todo" ? s.missing : [];
+  });
 }
