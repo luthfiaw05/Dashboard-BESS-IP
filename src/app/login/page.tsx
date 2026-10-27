@@ -53,10 +53,9 @@ export default function LoginPage() {
             />
           </div>
 
-          <h1 className="mt-8 text-[28px] leading-9 font-semibold tracking-tight text-gray-1000">BESS IP Dashboard</h1>
-          <p className="mt-1.5 text-copy-14 text-gray-900">
-            BESS sizing study · PLN Indonesia Power × UP2M DTE FT UI. Sign in to continue.
-          </p>
+          <h1 className="mt-8 text-[28px] leading-9 font-semibold tracking-tight text-gray-1000">
+            BESS Optimization for the Flexibility of Coal PP
+          </h1>
 
           <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
@@ -113,10 +112,6 @@ export default function LoginPage() {
             </button>
           </form>
         </div>
-
-        <p className="mx-auto w-full max-w-[360px] text-label-12 text-gray-700">
-          PLN Indonesia Power × UP2M DTE FT UI
-        </p>
       </div>
 
       {/* Right Column: Graphic Artwork */}
