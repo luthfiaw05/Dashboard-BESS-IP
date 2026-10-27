@@ -216,6 +216,7 @@ export function NumInput({
   max,
   step,
   ariaLabel,
+  placeholder = "—",
 }: {
   value: Num;
   onChange: (v: Num) => void;
@@ -224,6 +225,7 @@ export function NumInput({
   max?: number;
   step?: number | "any";
   ariaLabel?: string;
+  placeholder?: string;
 }) {
   return (
     <input
@@ -232,7 +234,7 @@ export function NumInput({
       aria-label={ariaLabel}
       className={inputClass}
       value={value ?? ""}
-      placeholder="—"
+      placeholder={placeholder}
       min={min}
       max={max}
       step={step ?? "any"}

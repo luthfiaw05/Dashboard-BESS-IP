@@ -73,6 +73,7 @@ export default function GeneratorsPage() {
               key={i}
               g={g}
               points={form.cost_curves}
+              segments={form.solver.piecewise_segments ?? 15}
               onChange={(patch) => setRow(i, patch)}
               onRemove={() => update((f) => ({ ...f, generators: f.generators.filter((_, j) => j !== i) }))}
             />
@@ -160,18 +161,32 @@ export default function GeneratorsPage() {
   );
 }
 
+// The three cost formulations the engine supports (backend/model_helpers.py):
+// manual α β γ, quadratic fitted to the MC points, or the MC points used directly.
+type CostMethod = "manual" | "fit" | "points";
+const COST_METHODS: Record<CostMethod, Pick<GeneratorRow, "cost_type" | "cost_coefficient_source">> = {
+  manual: { cost_type: "quadratic", cost_coefficient_source: "manual" },
+  fit: { cost_type: "quadratic", cost_coefficient_source: "fit_from_points" },
+  points: { cost_type: "piecewise", cost_coefficient_source: "input_points" },
+};
+const costMethod = (g: GeneratorRow): CostMethod | "" =>
+  !g.cost_type ? "" : g.cost_type === "piecewise" ? "points" : g.cost_coefficient_source === "fit_from_points" ? "fit" : "manual";
+
 function GeneratorCard({
   g,
   points,
+  segments,
   onChange,
   onRemove,
 }: {
   g: GeneratorRow;
   points: CurvePoint[];
+  segments: number;
   onChange: (patch: Partial<GeneratorRow>) => void;
   onRemove: () => void;
 }) {
   const off = !g.active;
+  const method = costMethod(g);
   const num = (label: string, key: keyof GeneratorRow, unit: string, min?: number) => (
     <Field label={label} param={key} unit={unit}>
       <NumInput value={g[key] as Num} min={min} onChange={(v) => onChange({ [key]: v })} />
@@ -222,19 +237,22 @@ function GeneratorCard({
         </div>
         <div className="flex flex-col gap-4 border-t border-gray-alpha-400 p-5 sm:border-t-0">
           <SubLabel>Commercial</SubLabel>
-          <Field label="Cost type" param="cost_type">
+          <Field label="Cost method" param="cost_type · cost_coefficient_source">
             <Segmented
               full
-              ariaLabel="Cost type"
-              value={g.cost_type}
+              ariaLabel="Cost method"
+              value={method}
               options={[
-                { value: "quadratic", label: "Quadratic", title: "Manual α, β, γ" },
-                { value: "piecewise", label: "MC Curve", title: "Fitted from marginal cost points" },
+                { value: "manual", label: "Manual", title: "Quadratic cost with α, β, γ entered here" },
+                { value: "fit", label: "Fitted", title: "Quadratic cost; the model fits α, β, γ to the marginal cost points" },
+                { value: "points", label: "Piecewise", title: "The model uses the marginal cost points directly" },
               ]}
-              onChange={(v) => onChange({ cost_type: v })}
+              onChange={(v) => onChange(COST_METHODS[v])}
             />
           </Field>
-          {g.cost_type === "piecewise" ? (
+          {method === "points" ? (
+            <PiecewisePoints id={g.id.trim()} points={points} />
+          ) : method === "fit" ? (
             <FittedCoefficients id={g.id.trim()} points={points} />
           ) : (
             <>
@@ -248,6 +266,9 @@ function GeneratorCard({
                 <NumInput value={g.gamma_cost_per_h} disabled={!g.cost_type} onChange={(v) => onChange({ gamma_cost_per_h: v })} />
               </Field>
             </>
+          )}
+          {method !== "points" && method !== "" && (
+            <p className="-mt-1 text-label-12 text-gray-900">The model linearizes this quadratic cost into {segments} segments.</p>
           )}
           <div className="grid grid-cols-2 gap-3">
             {num("Min CF", "capacity_factor_min_pct", "%", 0)}
@@ -332,9 +353,40 @@ function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }
           ? `No marginal cost points yet for ${id || "this unit"}.`
           : current && state.error
             ? state.error
-            : fit && fit.alpha < 0
-              ? `Negative α (${fmt(fit.alpha)}) requires Gurobi non-convex optimizer.`
-              : `Fitted by model from ${own.length} marginal cost points.`}
+            : `Fitted by model from ${own.length} marginal cost point${own.length > 1 ? "s" : ""}; manual α, β, γ are ignored.`}
+      </p>
+    </>
+  );
+}
+
+// Piecewise method: the engine uses this unit's marginal cost points as they are.
+function PiecewisePoints({ id, points }: { id: string; points: CurvePoint[] }) {
+  const own = points
+    .filter((p) => p.generator_id.trim() === id && p.loading_mw !== null && p.marginal_cost_usd_per_mwh !== null)
+    .sort((a, b) => (a.loading_mw as number) - (b.loading_mw as number));
+  const loads = own.map((p) => p.loading_mw as number);
+  const costs = own.map((p) => p.marginal_cost_usd_per_mwh as number);
+  const facts = [
+    ["Marginal cost points", own.length ? String(own.length) : "—"],
+    ["Loading range", own.length ? `${fmt(Math.min(...loads))} – ${fmt(Math.max(...loads))} MW` : "—"],
+    ["Marginal cost range", own.length ? `${fmt(Math.min(...costs))} – ${fmt(Math.max(...costs))} $/MWh` : "—"],
+  ];
+  return (
+    <>
+      <dl className="flex flex-col divide-y divide-gray-alpha-400 rounded-sm shadow-border">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-3 px-2.5 py-1.5 text-label-13">
+            <dt className="text-gray-900">{label}</dt>
+            <dd className="font-medium tabular-nums text-gray-1000">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="-mt-1 text-label-12 text-gray-900">
+        {own.length === 0
+          ? `Add marginal cost points for ${id || "this unit"} in the table below.`
+          : own.length === 1
+            ? "One point: the model uses it as a constant marginal cost; α, β, γ are not used."
+            : "The model uses these points directly as the cost curve; α, β, γ are not used."}
       </p>
     </>
   );

@@ -26,6 +26,8 @@ export function updateForm(previous: Form, next: Form): Form {
     generators: next.generators.map<GeneratorRow>((g, i) => {
       const old = previous.generators[i];
       if (!old || old.id !== g.id || next.sources.generators !== previous.sources.generators) return g;
+      // The cost method was chosen explicitly (e.g. "Fit to MC points"): keep it.
+      if (g.cost_coefficient_source !== old.cost_coefficient_source) return g;
       const coefficients: (keyof GeneratorRow)[] = ["alpha_cost_per_mw2h", "beta_cost_per_mwh", "gamma_cost_per_h"];
       if (g.cost_type !== old.cost_type) {
         return { ...g, cost_coefficient_source: g.cost_type === "piecewise" ? "input_points" : "manual" };

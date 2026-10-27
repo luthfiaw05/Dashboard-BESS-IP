@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Download, Eraser, History, Settings, SlidersHorizontal, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ApiError, api } from "@/lib/api";
 import { loadRunForm, useRunList } from "@/lib/cloud";
-import { EMPTY_FORM, type Form } from "@/lib/model";
+import type { Form } from "@/lib/model";
 import { applySettings, clearSettings, useTemplates } from "@/lib/templates";
 
 const SETTINGS_FILE = "simulation_settings.json";
@@ -13,7 +14,7 @@ const SETTINGS_FILE = "simulation_settings.json";
 // Settings menu in every page header: project defaults, clear, export/import the
 // form as simulation_settings.json, and restore the inputs of a past run.
 export function DefaultsMenu() {
-  const { form, update, reset } = useAppState();
+  const { form, update, replace, reset } = useAppState();
   const { data: templates, error } = useTemplates();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "restore">("menu");
@@ -53,17 +54,34 @@ export function DefaultsMenu() {
     finish(`Exported ${SETTINGS_FILE}`);
   };
 
+  // Accepts this dashboard's export, or a Streamlit share_03 file (simulation_settings.json
+  // with controls/generator_rows/load_csv, or run_parameters.json), which the backend converts.
   const importSettings = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text());
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const share03 =
+        data && typeof data === "object" && (data.schema === "pln_dispatch_settings" || "input_settings" in data || Array.isArray(data.generators));
+      if (share03) {
+        const { form: converted, notices } = await api.importShare03(text);
+        replace(converted as Partial<Form>);
+        finish(notices.length ? `Imported ${file.name}. ${notices.join(" ")}` : `Imported ${file.name} (share_03 format)`);
+        return;
+      }
       const imported = data && typeof data === "object" && "form" in data ? data.form : data;
       if (!imported || typeof imported !== "object" || !("load" in imported) || !("solver" in imported)) {
-        throw new Error("This file has no dashboard settings.");
+        throw new Error("This file has no dashboard or share_03 settings.");
       }
-      update(() => ({ ...EMPTY_FORM, ...(imported as Form) }));
+      replace(imported as Partial<Form>);
       finish(`Imported ${file.name}`);
     } catch (e) {
-      setNotice({ tone: "error", text: e instanceof SyntaxError ? "The file is not valid JSON." : String((e as Error).message ?? e) });
+      const text =
+        e instanceof SyntaxError
+          ? "The file is not valid JSON."
+          : e instanceof ApiError && e.offline
+            ? "Importing a share_03 file needs the model computer to be connected."
+            : String((e as Error).message ?? e);
+      setNotice({ tone: "error", text });
     }
   };
 
@@ -166,7 +184,7 @@ export function DefaultsMenu() {
             <RestorePanel
               onBack={() => setView("menu")}
               onRestore={(runId, restored) => {
-                update(() => ({ ...EMPTY_FORM, ...(restored as Form) }));
+                replace(restored as Partial<Form>);
                 finish(`Inputs restored from ${runId}`);
               }}
             />

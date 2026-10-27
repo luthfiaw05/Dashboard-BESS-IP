@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAppState } from "@/components/app-state";
 import { CATEGORICAL, PfChart, SERIES, type Series } from "@/components/pf-chart";
 import { Card, EmptyState, Field, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
@@ -82,6 +82,21 @@ export default function ResultsPage() {
       {base ? (
         <>
           <DispatchChart base={base} runId={runId} />
+          {current?.data?.technical_comparison?.length ? (
+            <ComparisonTable
+              title="Technical comparison"
+              description="Per unit, as computed by the model (pln_dispatch.comparison). One column per case."
+              rows={current.data.technical_comparison}
+              groupBy="Asset"
+            />
+          ) : null}
+          {current?.data?.cost_comparison?.length ? (
+            <ComparisonTable
+              title="Cost comparison"
+              description="Annualized system costs, LCOE and BESS cost breakdown. One column per case."
+              rows={current.data.cost_comparison}
+            />
+          ) : null}
           <ResultTable table={base.table} />
           {current?.data && current.data.sensitivity.length > 0 && <SensitivityTable data={current.data} />}
         </>
@@ -178,6 +193,69 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
         }}
       />
     </div>
+  );
+}
+
+// Comparison tables from the backend: Item, Unit and one pre-formatted column per case
+// (Base, then each sensitivity scenario); the technical table is grouped by Asset.
+function ComparisonTable({
+  title,
+  description,
+  rows,
+  groupBy,
+}: {
+  title: string;
+  description: string;
+  rows: Record<string, unknown>[];
+  groupBy?: string;
+}) {
+  const fixed = new Set(["Asset", "Item", "Unit"]);
+  const cases = Object.keys(rows[0]).filter((k) => !fixed.has(k));
+  const groups = groupBy
+    ? [...new Set(rows.map((r) => String(r[groupBy] ?? "")))].map((g) => ({ name: g, rows: rows.filter((r) => String(r[groupBy] ?? "") === g) }))
+    : [{ name: "", rows }];
+  return (
+    <Card title={title} description={description} bodyClassName="p-0">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-label-13">
+          <thead className="bg-background-200 text-gray-900">
+            <tr>
+              <th className="px-5 py-2 text-left font-medium">Item</th>
+              <th className="px-5 py-2 text-left font-medium">Unit</th>
+              {cases.map((c) => (
+                <th key={c} className="px-5 py-2 text-right font-medium text-gray-1000">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => (
+              <Fragment key={g.name}>
+                {g.name && (
+                  <tr className="border-t border-gray-alpha-400 bg-background-200">
+                    <th colSpan={2 + cases.length} className="px-5 py-1.5 text-left text-heading-14 text-gray-1000">
+                      {g.name}
+                    </th>
+                  </tr>
+                )}
+                {g.rows.map((r, i) => (
+                  <tr key={i} className="border-t border-gray-alpha-400">
+                    <td className="px-5 py-2">{String(r.Item ?? "")}</td>
+                    <td className="px-5 py-2 text-gray-900">{String(r.Unit ?? "")}</td>
+                    {cases.map((c) => (
+                      <td key={c} className="px-5 py-2 text-right tabular-nums">
+                        {r[c] === null || r[c] === undefined || r[c] === "" ? "—" : String(r[c])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

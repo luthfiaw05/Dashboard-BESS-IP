@@ -235,11 +235,18 @@ export function sensitivityRows(form: Form): SensitivityRow[] {
 }
 
 // Annualization factor shown by app.py lines 1854-1880.
-export function annualizationFactor(form: Form): number | null {
+// 365 × 24 ÷ simulated hours (1 when the duration is blank), as the engine computes it.
+export function autoAnnualizationFactor(form: Form): number | null {
   const text = form.load.profile_mode === "daily_percentile" ? "24" : form.load.duration_hours.trim();
   if (!text) return 1;
   const v = Number(text);
   return Number.isFinite(v) && v > 0 ? (365 * 24) / v : null;
+}
+
+// A value set by the user (or restored from settings/a run) overrides the automatic one.
+export function annualizationFactor(form: Form): number | null {
+  const manual = form.annualization_factor;
+  return typeof manual === "number" && Number.isFinite(manual) && manual > 0 ? manual : autoAnnualizationFactor(form);
 }
 
 export function toPayload(form: Form) {

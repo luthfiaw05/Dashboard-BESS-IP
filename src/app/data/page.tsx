@@ -6,7 +6,7 @@ import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
 import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import { OPTIMIZATION_MODES, annualizationFactor, fmt, type Form, type OptimizationMode } from "@/lib/model";
+import { OPTIMIZATION_MODES, annualizationFactor, autoAnnualizationFactor, fmt, type Form, type OptimizationMode } from "@/lib/model";
 import { useTemplates } from "@/lib/templates";
 import { useLoadFile } from "@/lib/use-load-file";
 
@@ -89,6 +89,8 @@ export default function DataPage() {
   const columns = file.info?.columns.map((c, i) => ({ value: i, label: `${i}: ${c}` })) ?? [];
   const statistical = l.profile_mode === "daily_percentile";
   const annual = annualizationFactor(form);
+  const autoAnnual = autoAnnualizationFactor(form);
+  const manualAnnual = typeof form.annualization_factor === "number" && form.annualization_factor > 0;
 
   return (
     <>
@@ -240,14 +242,39 @@ export default function DataPage() {
                 </Field>
               </div>
             )}
-            <div className="flex items-center justify-between rounded-md bg-background-200 px-4 py-3 shadow-border">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-background-200 px-4 py-3 shadow-border">
+              <div className="min-w-0">
                 <p className="text-label-13 font-medium" title="annualization_factor">
-                  Annualization factor
+                  Annualization factor {manualAnnual ? "· manual" : "· automatic"}
                 </p>
-                <p className="text-label-12 text-gray-900">Automatic: 365 × 24 ÷ duration (hours)</p>
+                <p className="text-label-12 text-gray-900">
+                  {manualAnnual ? (
+                    <>
+                      Automatic would be {autoAnnual === null ? "—" : `${fmt(autoAnnual)}×`}.{" "}
+                      <button
+                        type="button"
+                        className="cursor-pointer font-medium text-blue-900 hover:underline"
+                        onClick={() => update((f) => ({ ...f, annualization_factor: null }))}
+                      >
+                        Use automatic
+                      </button>
+                    </>
+                  ) : (
+                    "365 × 24 ÷ duration (hours). Type a value to override."
+                  )}
+                </p>
               </div>
-              <p className="text-heading-20 tabular-nums">{annual === null ? "—" : `${fmt(annual)}×`}</p>
+              <div className="w-28">
+                <Field unit="×">
+                  <NumInput
+                    ariaLabel="Annualization factor"
+                    value={manualAnnual ? (form.annualization_factor ?? null) : null}
+                    placeholder={annual === null ? "—" : fmt(annual)}
+                    min={0}
+                    onChange={(v) => update((f) => ({ ...f, annualization_factor: v }))}
+                  />
+                </Field>
+              </div>
             </div>
           </div>
         </Card>

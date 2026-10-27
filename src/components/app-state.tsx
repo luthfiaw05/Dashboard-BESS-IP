@@ -11,6 +11,7 @@ const STORAGE_KEY = "bess-dashboard-form-v1";
 type Ctx = {
   form: Form;
   update: (fn: (f: Form) => Form) => void;
+  replace: (saved: Partial<Form>) => void;
   reset: () => void;
   activeRun: RunState | null;
   runError: string | null;
@@ -95,6 +96,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     () => ({
       form,
       update: (fn) => setForm((f) => updateForm(f, fn(f))),
+      // Restore/import: take the saved form as it is (no edit tracking, which would
+      // turn restored cost coefficients into "manual").
+      replace: (saved) => setForm(migrateForm(saved)),
       reset: () => setForm(EMPTY_FORM),
       activeRun,
       runError,

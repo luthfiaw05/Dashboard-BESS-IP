@@ -43,7 +43,7 @@ export default function SolverPage() {
           <p className="font-medium">No full Gurobi license installed</p>
           <p>
             The pip version of Gurobi is limited to 2,000 variables, so BESS sizing runs will fail. Activate the free academic license
-            (gurobi.com → Academic, from the UI network) with <code>grbgetkey</code>, or choose SCIP (open source, no license).
+            (gurobi.com → Academic, from the UI network) with <code>grbgetkey</code>, or choose HiGHS or SCIP (open source, no license).
           </p>
         </Notice>
       )}
@@ -66,7 +66,7 @@ export default function SolverPage() {
                       : "Commercial solver; fastest. Needs a full license for large runs.",
                   },
                   { value: "scip", label: "SCIP", title: "Open source, no license. Slower than Gurobi; no warm start." },
-                  { value: "highs", label: "HiGHS", title: "Open source. Only when every α = 0 (linear costs)." },
+                  { value: "highs", label: "HiGHS", title: "Open source, no license. Quadratic costs are linearized, so it handles every cost method; no warm start." },
                 ]}
                 onChange={(v) => set({ solver: v })}
               />
@@ -83,7 +83,15 @@ export default function SolverPage() {
                 </Field>
               </div>
             </SettingRow>
-            <SettingRow label="Annualization factor" param="annualization_factor" help="Automatic: 365 × 24 ÷ duration.">
+            <SettingRow
+              label="Annualization factor"
+              param="annualization_factor"
+              help={
+                typeof form.annualization_factor === "number" && form.annualization_factor > 0
+                  ? "Manual value (set on Load data & period)."
+                  : "Automatic: 365 × 24 ÷ duration. Override it on Load data & period."
+              }
+            >
               <span className="text-heading-16 tabular-nums">{annual === null ? "—" : `${fmt(annual)}×`}</span>
             </SettingRow>
           </div>
@@ -127,10 +135,16 @@ export default function SolverPage() {
                   onChange={(v) => set({ fixed_bess_power_mw: v })}
                 />
               </Field>
-              <Field label="BESS energy (power × duration)" param="fixed_bess_energy_mwh">
-                <span className="flex h-8 items-center rounded-sm bg-background-200 px-2.5 text-label-13 tabular-nums shadow-border">
-                  {s.fixed_bess_power_mw !== null && form.bess.max_hours !== null ? `${fmt(s.fixed_bess_power_mw * form.bess.max_hours)} MWh` : "—"}
-                </span>
+              <Field label="Fixed BESS energy" param="fixed_bess_energy_mwh" unit="MWh" help="Empty = power × BESS duration">
+                <NumInput
+                  value={s.fixed_bess_energy_mwh ?? null}
+                  min={0}
+                  disabled={!form.bess.enabled}
+                  placeholder={
+                    s.fixed_bess_power_mw !== null && form.bess.max_hours !== null ? fmt(s.fixed_bess_power_mw * form.bess.max_hours) : "—"
+                  }
+                  onChange={(v) => set({ fixed_bess_energy_mwh: v })}
+                />
               </Field>
               <Field label="Number of windows" param="rolling_horizon_windows" unit="2–100">
                 <NumInput value={s.rolling_horizon_windows} min={2} max={100} step={1} onChange={(v) => set({ rolling_horizon_windows: v })} />

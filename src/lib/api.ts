@@ -130,5 +130,12 @@ export const api = {
   runs: () => call<RunListItem[]>("/api/runs"),
   run: (id: string) => call<RunState>(`/api/runs/${encodeURIComponent(id)}`),
   results: (id: string) => call<RunResults>(`/api/runs/${encodeURIComponent(id)}/results`),
+  // share_03 simulation_settings.json / run_parameters.json → dashboard form (converted by the backend).
+  importShare03: (text: string) =>
+    call<{ form: unknown; notices: string[] }>("/api/settings/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: text,
+    }),
   saveToCloud: (id: string) => post<{ run_id: string; saved: boolean }>(`/api/runs/${encodeURIComponent(id)}/cloud`, {}),
 };
