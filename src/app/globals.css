@@ -34,13 +34,15 @@
   --color-gray-alpha-300: rgb(0 0 0 / 0.1);
   --color-gray-alpha-400: rgb(0 0 0 / 0.08);
 
-  --color-blue-100: #f0f7ff;
-  --color-blue-200: #e9f4ff;
-  --color-blue-400: #cae6ff;
-  --color-blue-700: #0070f3;
-  --color-blue-800: #0060d1;
-  --color-blue-900: #0068d6;
-  --color-blue-1000: #002359;
+  /* Accent: PLN Indonesia Power teal. Kept under the "blue" token names that
+     every component already uses (bg-blue-100, text-blue-900, …). */
+  --color-blue-100: #ebf8f9;
+  --color-blue-200: #dcf2f4;
+  --color-blue-400: #a9dfe4;
+  --color-blue-700: #00a0ae;
+  --color-blue-800: #008c99;
+  --color-blue-900: #007680;
+  --color-blue-1000: #00373c;
 
   --color-green-100: #effbef;
   --color-green-400: #c4ecc8;
@@ -74,7 +76,7 @@
     0 16px 24px -8px rgb(0 0 0 / 0.06);
   --shadow-modal: 0 0 0 1px var(--color-gray-alpha-400), 0 1px 1px rgb(0 0 0 / 0.02),
     0 8px 16px -4px rgb(0 0 0 / 0.04), 0 24px 32px -8px rgb(0 0 0 / 0.06);
-  --shadow-focus: 0 0 0 1px var(--color-blue-700), 0 0 0 4px rgb(0 112 243 / 0.24);
+  --shadow-focus: 0 0 0 1px var(--color-blue-700), 0 0 0 4px rgb(0 160 174 / 0.24);
 }
 
 /* Geist typography scale */
@@ -184,12 +186,12 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 }
 
-/* Custom thin blue scrollbar */
+/* Custom thin accent (teal) scrollbar */
 html,
 body,
 * {
   scrollbar-width: thin;
-  scrollbar-color: #0070f3 transparent;
+  scrollbar-color: var(--color-blue-700) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -202,12 +204,12 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2563eb;
+  background: var(--color-blue-700);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #1d4ed8;
+  background: var(--color-blue-800);
 }
 
 /* Page title bar (PageHeader): frozen at the top on desktop, aligned with the

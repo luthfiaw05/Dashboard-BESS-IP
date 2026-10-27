@@ -1,0 +1,344 @@
+{
+  "schema_version": 2,
+  "model_version": "share_03",
+  "optimization_mode": "full_horizon_bess_sizing",
+  "annualization_factor": 365.0,
+  "load": {
+    "source": "project",
+    "project_path": "data/scenarios/load_profile_srly4_2025.csv",
+    "upload_id": "",
+    "upload_name": "",
+    "delimiter": ",",
+    "timestamp_column": 0,
+    "load_column": 5,
+    "interval_minutes": 30,
+    "profile_mode": "daily_percentile",
+    "profile_percentile": 50.0,
+    "start": "",
+    "duration_hours": "24"
+  },
+  "generators": [
+    {
+      "id": "PLTU_SRLY4",
+      "active": true,
+      "initial_status": "Optimize",
+      "p_min_pct": 59.0,
+      "p_max_mw": 420.2825,
+      "ramp_up_mw_per_min": 5.0,
+      "ramp_down_mw_per_min": 5.0,
+      "min_up_time_hours": 24,
+      "min_down_time_hours": 24,
+      "cost_type": "quadratic",
+      "capacity_factor_min_pct": 58.5,
+      "capacity_factor_max_pct": 88.6,
+      "cost_coefficient_source": "fit_from_points",
+      "alpha_cost_per_mw2h": -0.02610960364133815,
+      "beta_cost_per_mwh": 88.20566480404831,
+      "gamma_cost_per_h": 0.0,
+      "p_min_mw": 247.96667500000004
+    },
+    {
+      "id": "PLTU_LBHN_1",
+      "active": true,
+      "initial_status": "Optimize",
+      "p_min_pct": 68.0,
+      "p_max_mw": 280.0,
+      "ramp_up_mw_per_min": 3.0,
+      "ramp_down_mw_per_min": 3.0,
+      "min_up_time_hours": 24,
+      "min_down_time_hours": 24,
+      "cost_type": "quadratic",
+      "capacity_factor_min_pct": 75.56,
+      "capacity_factor_max_pct": 88.13,
+      "cost_coefficient_source": "fit_from_points",
+      "alpha_cost_per_mw2h": -0.04808684021090927,
+      "beta_cost_per_mwh": 95.28997080348898,
+      "gamma_cost_per_h": 0.0,
+      "p_min_mw": 190.4
+    },
+    {
+      "id": "PLTU_LBHN_2",
+      "active": true,
+      "initial_status": "Optimize",
+      "p_min_pct": 68.0,
+      "p_max_mw": 280.0,
+      "ramp_up_mw_per_min": 3.0,
+      "ramp_down_mw_per_min": 3.0,
+      "min_up_time_hours": 24,
+      "min_down_time_hours": 24,
+      "cost_type": "quadratic",
+      "capacity_factor_min_pct": 75.6,
+      "capacity_factor_max_pct": 88.13,
+      "cost_coefficient_source": "fit_from_points",
+      "alpha_cost_per_mw2h": -0.04808684021090927,
+      "beta_cost_per_mwh": 95.28997080348898,
+      "gamma_cost_per_h": 0.0,
+      "p_min_mw": 190.4
+    },
+    {
+      "id": "PLTGU_CLGN",
+      "active": true,
+      "initial_status": "Optimize",
+      "p_min_pct": 10.0,
+      "p_max_mw": 740.0,
+      "ramp_up_mw_per_min": 37.0,
+      "ramp_down_mw_per_min": 37.0,
+      "min_up_time_hours": 24,
+      "min_down_time_hours": 24,
+      "cost_type": "piecewise",
+      "capacity_factor_min_pct": null,
+      "capacity_factor_max_pct": null,
+      "cost_coefficient_source": "input_points",
+      "alpha_cost_per_mw2h": 0.0,
+      "beta_cost_per_mwh": 0.0,
+      "gamma_cost_per_h": 0.0,
+      "p_min_mw": 74.0
+    },
+    {
+      "id": "Other Generators",
+      "active": false,
+      "initial_status": "Optimize",
+      "p_min_pct": 0.0,
+      "p_max_mw": 100000.0,
+      "ramp_up_mw_per_min": null,
+      "ramp_down_mw_per_min": null,
+      "min_up_time_hours": 0,
+      "min_down_time_hours": 0,
+      "cost_type": "quadratic",
+      "capacity_factor_min_pct": null,
+      "capacity_factor_max_pct": null,
+      "cost_coefficient_source": "fit_from_points",
+      "alpha_cost_per_mw2h": 0.0,
+      "beta_cost_per_mwh": 180.0,
+      "gamma_cost_per_h": 0.0,
+      "p_min_mw": 0.0
+    }
+  ],
+  "cost_curves": [
+    {
+      "generator_id": "Other Generators",
+      "loading_mw": 100000.0,
+      "marginal_cost_usd_per_mwh": 180.0
+    },
+    {
+      "generator_id": "PLTU_SRLY4",
+      "loading_mw": 187.25,
+      "marginal_cost_usd_per_mwh": 78.56097239
+    },
+    {
+      "generator_id": "PLTU_SRLY4",
+      "loading_mw": 285.5,
+      "marginal_cost_usd_per_mwh": 73.98012174
+    },
+    {
+      "generator_id": "PLTU_SRLY4",
+      "loading_mw": 319.5,
+      "marginal_cost_usd_per_mwh": 70.01269997
+    },
+    {
+      "generator_id": "PLTU_SRLY4",
+      "loading_mw": 378.5,
+      "marginal_cost_usd_per_mwh": 69.13322819
+    },
+    {
+      "generator_id": "PLTU_LBHN_1",
+      "loading_mw": 147.74,
+      "marginal_cost_usd_per_mwh": 80.46719197
+    },
+    {
+      "generator_id": "PLTU_LBHN_1",
+      "loading_mw": 214.59,
+      "marginal_cost_usd_per_mwh": 75.96288147
+    },
+    {
+      "generator_id": "PLTU_LBHN_1",
+      "loading_mw": 236.86,
+      "marginal_cost_usd_per_mwh": 72.43633062
+    },
+    {
+      "generator_id": "PLTU_LBHN_1",
+      "loading_mw": 277.86,
+      "marginal_cost_usd_per_mwh": 67.94435274
+    },
+    {
+      "generator_id": "PLTU_LBHN_2",
+      "loading_mw": 147.74,
+      "marginal_cost_usd_per_mwh": 80.46719197
+    },
+    {
+      "generator_id": "PLTU_LBHN_2",
+      "loading_mw": 214.59,
+      "marginal_cost_usd_per_mwh": 75.96288147
+    },
+    {
+      "generator_id": "PLTU_LBHN_2",
+      "loading_mw": 236.86,
+      "marginal_cost_usd_per_mwh": 72.43633062
+    },
+    {
+      "generator_id": "PLTU_LBHN_2",
+      "loading_mw": 277.86,
+      "marginal_cost_usd_per_mwh": 67.94435274
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 63.0,
+      "marginal_cost_usd_per_mwh": 231.4345603
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 99.0,
+      "marginal_cost_usd_per_mwh": 166.6921194
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 181.0,
+      "marginal_cost_usd_per_mwh": 136.8245076
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 267.0,
+      "marginal_cost_usd_per_mwh": 127.8642241
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 370.0,
+      "marginal_cost_usd_per_mwh": 132.5639806
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 470.0,
+      "marginal_cost_usd_per_mwh": 127.6885322
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 600.0,
+      "marginal_cost_usd_per_mwh": 123.9550808
+    },
+    {
+      "generator_id": "PLTGU_CLGN",
+      "loading_mw": 740.0,
+      "marginal_cost_usd_per_mwh": 120.2216293
+    }
+  ],
+  "solar_pv": {
+    "enabled": true,
+    "allow_curtailment": false,
+    "id": "Solar_PV",
+    "p_nom_mw": 50.0,
+    "marginal_cost_usd_per_mwh": 50.0,
+    "availability_column": 4,
+    "profile_percentile": 50.0
+  },
+  "bess": {
+    "enabled": true,
+    "id": "BESS",
+    "p_nom_max_mw": 5000.0,
+    "max_hours": 2.0,
+    "soc_min_pct": 10.0,
+    "initial_soc_pct": 50.0,
+    "soc_max_pct": 100.0,
+    "cyclic_state_of_charge": true,
+    "charge_efficiency_pct": 95.0,
+    "discharge_efficiency_pct": 95.0,
+    "overnight_cost_usd_per_kwh": 130.0,
+    "fom_cost_usd_per_kw_year": 2.0,
+    "discount_rate_pct": 8.0,
+    "lifetime_years": 15.0
+  },
+  "pair": {
+    "generator_id": "PLTU_SRLY4",
+    "tml_enabled": true,
+    "tml_minimum_pct": 59.0,
+    "ramp_enabled": true,
+    "ramp_mw_per_min": 40.0
+  },
+  "sensitivity": {
+    "enabled": false,
+    "scenarios": [
+      "SK-1",
+      "SK-2",
+      "SK-3"
+    ],
+    "values": {
+      "Combined PLTU + BESS technical minimum load (TML)|PLTU_SRLY4": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum load (Pmin)|PLTU_SRLY4": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum load (Pmin)|PLTU_LBHN_1": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum load (Pmin)|PLTU_LBHN_2": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum load (Pmin)|PLTGU_CLGN": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Combined PLTU + BESS ramp (MW/min; up = down)|PLTU_SRLY4": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum capacity factor (%)|PLTU_SRLY4": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum capacity factor (%)|PLTU_LBHN_1": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum capacity factor (%)|PLTU_LBHN_2": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "Generator minimum capacity factor (%)|PLTGU_CLGN": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "BESS maximum power (MW)|": {
+        "0": null,
+        "1": null,
+        "2": null
+      },
+      "BESS overnight cost ($/kWh)|": {
+        "0": null,
+        "1": null,
+        "2": null
+      }
+    }
+  },
+  "solver": {
+    "solver": "gurobi",
+    "piecewise_segments": 15,
+    "load_shedding_penalty_per_mwh": 10000.0,
+    "time_limit_seconds": 0,
+    "mip_gap": 0.0005,
+    "no_bess_seed_time_limit_seconds": 60,
+    "fixed_bess_power_mw": null,
+    "fixed_bess_energy_mwh": null,
+    "rolling_horizon_windows": 10,
+    "rolling_horizon_overlap_hours": 24.0
+  },
+  "sources": {
+    "settings": "config/default_simulation_settings.json",
+    "generators": "config/generators_srly4_lbhn_clgn.csv",
+    "curves": "config/generator_marginal_cost_curves.csv",
+    "bess": "config/bess_5000mw_130000.csv"
+  }
+}

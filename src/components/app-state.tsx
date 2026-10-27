@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, type RunState } from "@/lib/api";
 import { cloud, hasLocalBackend, type RunRequest } from "@/lib/cloud";
 import { EMPTY_FORM, toPayload, type Form } from "@/lib/model";
+import { migrateForm, updateForm } from "@/lib/form-compatibility";
 
 const STORAGE_KEY = "bess-dashboard-form-v1";
 
@@ -36,7 +37,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     queueMicrotask(() => {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) setForm({ ...EMPTY_FORM, ...JSON.parse(saved) });
+        setForm(migrateForm(saved ? JSON.parse(saved) : null));
       } catch {}
       loaded.current = true;
     });
@@ -93,7 +94,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(
     () => ({
       form,
-      update: (fn) => setForm((f) => fn(f)),
+      update: (fn) => setForm((f) => updateForm(f, fn(f))),
       reset: () => setForm(EMPTY_FORM),
       activeRun,
       runError,

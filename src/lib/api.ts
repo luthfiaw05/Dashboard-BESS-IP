@@ -43,6 +43,7 @@ const post = <T>(path: string, body: unknown) =>
 type Row = Record<string, unknown>;
 
 export type Templates = {
+  default_form?: import("./model").Form;
   settings: { path: string; values: { files: Row; load: Row; model: Row } };
   generators: { path: string; rows: Row[] }[];
   bess: { path: string; row: Row }[];
@@ -89,14 +90,17 @@ export type ResultSet = {
 };
 
 export type RunResults = {
+  input?: { dashboard_form?: unknown } | null;
+  model_version?: string;
+  technical_comparison?: Record<string, unknown>[];
+  cost_comparison?: Record<string, unknown>[];
   run_id: string;
   base: ResultSet;
   sensitivity: { meta: Record<string, unknown>; results: ResultSet | null }[];
-  // The run's input; dashboard_form is present for runs started after it was added.
-  input?: { dashboard_form?: unknown } | null;
 };
 
 export const api = {
+  defaults: () => call<import("./model").Form>("/api/config/default"),
   health: () => call<{ gurobi: { available: boolean; detail: string } }>("/api/health"),
   templates: () => call<Templates>("/api/templates"),
   upload: (file: File) => {

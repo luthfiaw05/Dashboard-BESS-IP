@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Loader2, Play } from "lucide-react";
+import { Loader2, Play } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { DefaultsMenu } from "@/components/defaults-menu";
 import type { Num } from "@/lib/model";
@@ -27,19 +27,10 @@ export function PageHeader({ crumb, title, description }: { crumb: string; title
   );
 }
 
-// "Set model →" opens the Run model page; on that page the same spot runs the model.
+// The model runs from one place only, like the original single "Run Simulation" button.
 function ModelButton() {
   const pathname = usePathname();
-  if (pathname.startsWith("/solver")) return <RunButton />;
-  return (
-    <Link
-      href="/solver"
-      className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-sm bg-gray-1000 px-4 text-button-14 text-background-100 transition-colors duration-150 hover:bg-gray-1000/85"
-    >
-      Set model
-      <ArrowRight size={15} aria-hidden />
-    </Link>
-  );
+  return pathname.startsWith("/solver") ? <RunButton /> : null;
 }
 
 export function RunButton() {

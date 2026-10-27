@@ -32,6 +32,7 @@ const bool = (v: unknown) => ["true", "1", "yes", "y"].includes(String(v).trim()
 
 // config/settings.toml → load, solver and pairing fields (app.py reads the same keys).
 export function applySettings(form: Form, t: Templates): Form {
+  if (t.default_form) return structuredClone(t.default_form);
   const { files, load, model } = t.settings.values;
   return {
     ...form,
@@ -111,6 +112,8 @@ export function applyGenerators(form: Form, template: Templates["generators"][nu
     min_up_time_hours: num(r.min_up_time_hours),
     min_down_time_hours: num(r.min_down_time_hours),
     cost_type: (["quadratic", "piecewise"].includes(String(r.cost_type)) ? String(r.cost_type) : "") as GeneratorRow["cost_type"],
+    cost_coefficient_source: (["manual", "fit_from_points", "input_points"].includes(String(r.cost_coefficient_source))
+      ? String(r.cost_coefficient_source) : r.cost_type === "piecewise" ? "input_points" : "manual") as GeneratorRow["cost_coefficient_source"],
     capacity_factor_min_pct: num(r.capacity_factor_min_pct),
     capacity_factor_max_pct: num(r.capacity_factor_max_pct),
     alpha_cost_per_mw2h: num(r.alpha_cost_per_mw2h),

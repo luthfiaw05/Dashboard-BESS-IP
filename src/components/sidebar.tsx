@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { stepStatus, type StepStatus } from "@/lib/progress";
 
 const GROUPS: { title: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -29,8 +30,11 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
       { href: "/solar", label: "Solar PV", icon: Sun },
       { href: "/bess", label: "BESS & paired plant", icon: BatteryCharging },
       { href: "/sensitivitas", label: "Sensitivity", icon: SlidersHorizontal },
-      { href: "/solver", label: "Run model", icon: Play },
     ],
+  },
+  {
+    title: "Run",
+    items: [{ href: "/solver", label: "Run model", icon: Play }],
   },
   {
     title: "Results",
@@ -40,6 +44,9 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
     ],
   },
 ];
+
+// Numbered steps in order; Run model is the last step but has its own group.
+const STEPS = ["/data", "/pembangkit", "/solar", "/bess", "/sensitivitas", "/solver"];
 
 // Logo heights: 56px in the sidebar, 40px in the mobile bar. UP2M is 79×101.
 function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
@@ -106,9 +113,49 @@ function RunStatus({ collapsed }: { collapsed?: boolean }) {
   );
 }
 
+// Page icon with the step number floating at its bottom-right corner; the
+// number's color is the step's status (green complete, amber missing, grey off).
+function StepIcon({
+  icon: Icon,
+  step,
+  state,
+  active,
+  onAccent,
+}: {
+  icon: LucideIcon;
+  step: number;
+  state: StepStatus["state"];
+  active: boolean;
+  onAccent?: boolean;
+}) {
+  const tone =
+    state === "done" ? "bg-green-700 text-background-100" : state === "todo" ? "bg-amber-700 text-background-100" : "bg-gray-500 text-background-100";
+  const said = state === "done" ? "complete" : state === "todo" ? "inputs missing" : "off";
+  return (
+    <span className="relative shrink-0">
+      <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden />
+      <span
+        className={`absolute -right-1.5 -bottom-1.5 grid size-3 place-items-center rounded-full text-[8px] leading-none font-bold tabular-nums ring-2 ${
+          onAccent ? "ring-blue-700" : "ring-background-200"
+        } ${tone}`}
+        aria-label={`Step ${step}, ${said}`}
+      >
+        {step}
+      </span>
+    </span>
+  );
+}
+
+function stepHint(step: number, label: string, progress: StepStatus) {
+  if (progress.state === "done") return `Step ${step} · ${label}: complete`;
+  if (progress.state === "off") return `Step ${step} · ${label}: optional, switched off`;
+  return `Step ${step} · ${label}: missing ${progress.missing.join("; ")}`;
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { form } = useAppState();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   const items = GROUPS.flatMap((g) => g.items);
@@ -180,24 +227,37 @@ export function Sidebar() {
 
               {group.items.map(({ href, label, icon: Icon }) => {
                 const active = isActive(href);
+                // Input steps (and Run model) are numbered and show whether their inputs are complete.
+                const step = STEPS.indexOf(href) + 1 || null;
+                const progress = step ? stepStatus(form, href) : null;
+                const hint = progress ? stepHint(step!, label, progress) : undefined;
+                const run = href === "/solver";
+                const tone = run
+                  ? active
+                    ? "bg-blue-800 font-medium text-background-100 shadow-[0_0_0_2px_var(--color-blue-400)]"
+                    : "bg-blue-700 font-medium text-background-100 hover:bg-blue-800"
+                  : active
+                    ? "bg-blue-100 font-medium text-blue-900"
+                    : "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000";
                 return (
                   <Link
                     key={href}
                     href={href}
-                    title={isCollapsed ? label : undefined}
+                    title={isCollapsed ? (hint ?? label) : hint}
                     aria-current={active ? "page" : undefined}
                     className={`flex items-center rounded-sm transition-colors duration-150 ${
                       isCollapsed
                         ? "h-9 w-9 justify-center mx-auto"
                         : "h-9 gap-2.5 px-3 text-label-14"
-                    } ${
-                      active
-                        ? "bg-blue-100 font-medium text-blue-900"
-                        : "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000"
-                    }`}
+                    } ${tone}`}
                   >
-                    <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden className="shrink-0" />
-                    {!isCollapsed && <span className="truncate">{label}</span>}
+                    {step && progress ? (
+                      <StepIcon icon={Icon} step={step} state={progress.state} active={active} onAccent={run} />
+                    ) : (
+                      <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden className="shrink-0" />
+                    )}
+                    {!isCollapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
+                    {!isCollapsed && progress?.state === "off" && <span className="shrink-0 text-label-12 text-gray-700">Off</span>}
                   </Link>
                 );
               })}

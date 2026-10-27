@@ -15,6 +15,7 @@ export const OPTIMIZATION_MODES = [
 export type OptimizationMode = (typeof OPTIMIZATION_MODES)[number]["value"];
 
 export type GeneratorRow = {
+  cost_coefficient_source?: "manual" | "fit_from_points" | "input_points";
   id: string;
   active: boolean;
   initial_status: "" | "Optimize" | "On" | "Off";
@@ -35,6 +36,9 @@ export type GeneratorRow = {
 export type CurvePoint = { generator_id: string; loading_mw: Num; marginal_cost_usd_per_mwh: Num };
 
 export type Form = {
+  schema_version?: number;
+  model_version?: string;
+  annualization_factor?: number | null;
   optimization_mode: "" | OptimizationMode;
   load: {
     source: "" | "project" | "upload";
@@ -90,6 +94,8 @@ export type Form = {
     values: Record<string, Record<string, Num>>; // row key → scenario column index → value
   };
   solver: {
+    piecewise_segments?: Num;
+    fixed_bess_energy_mwh?: Num;
     solver: "" | "gurobi" | "scip" | "highs";
     load_shedding_penalty_per_mwh: Num;
     time_limit_seconds: Num;
@@ -239,6 +245,9 @@ export function annualizationFactor(form: Form): number | null {
 export function toPayload(form: Form) {
   const rows = sensitivityRows(form);
   return {
+    schema_version: 2,
+    model_version: "share_03",
+    annualization_factor: annualizationFactor(form),
     optimization_mode: form.optimization_mode,
     load: form.load,
     generators: form.generators,
@@ -259,8 +268,8 @@ export function toPayload(form: Form) {
         ),
       })),
     },
-    solver: form.solver,
-    // Not read by the model; kept with the run so "Restore from a past run" can refill the form.
+    solver: { ...form.solver, piecewise_segments: form.solver.piecewise_segments ?? 15 },
+    // Preserve the restore-from-history feature being developed alongside this update.
     dashboard_form: form,
   };
 }
