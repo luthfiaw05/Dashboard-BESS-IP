@@ -1,35 +1,51 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Cloud, HardDrive } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { Button, Card, Notice, PageHeader } from "@/components/ui";
-import { api, errorText, type RunListItem } from "@/lib/api";
+import { cloud, saveRunToCloud, useRunList } from "@/lib/cloud";
 import { OPTIMIZATION_MODES } from "@/lib/model";
 
 export default function HistoryPage() {
-  const { setSelectedRunId, activeRun } = useAppState();
+  const { setSelectedRunId, activeRun, cloudSave } = useAppState();
   const router = useRouter();
-  const [runs, setRuns] = useState<RunListItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { entries, localError, cloudError, refresh } = useRunList(`${activeRun?.status}-${cloudSave?.status}`);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .runs()
-      .then(setRuns)
-      .catch((e) => setError(errorText(e)));
-  }, [activeRun?.status]);
+  const save = async (runId: string) => {
+    setSaving(runId);
+    setSaveError(null);
+    try {
+      await saveRunToCloud(runId);
+      refresh();
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(null);
+    }
+  };
 
   return (
     <>
-      <PageHeader crumb="Hasil" title="Riwayat run" description="Setiap run tersimpan di 04_Dashboard/runs beserta salinan input dan outputnya." />
-      {error && <Notice tone="error">{error}</Notice>}
+      <PageHeader
+        crumb="Riwayat"
+        run={false}
+        title="Riwayat run"
+        description="Run lokal tersimpan di 04_Dashboard/runs. Run yang sudah disimpan ke Supabase bisa dibuka lagi tanpa backend dan tanpa solve ulang."
+      />
+      {!cloud.configured && <Notice tone="warning">Supabase belum dikonfigurasi (.env.local).</Notice>}
+      {localError && <Notice tone="error">{localError}</Notice>}
+      {cloudError && <Notice tone="error">{cloudError}</Notice>}
+      {saveError && <Notice tone="error">{saveError}</Notice>}
       <Card bodyClassName="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-label-13">
+          <table className="w-full min-w-[820px] text-label-13">
             <thead className="bg-background-200 text-gray-900">
               <tr>
-                {["Run", "Dibuat", "Load source", "Optimization mode", "Solver outcome", "Status", ""].map((h) => (
+                {["Run", "Dibuat", "Sumber beban", "Mode optimasi", "Hasil solver", "Status", "Tersimpan", ""].map((h) => (
                   <th key={h} className="px-4 py-2 text-left font-medium">
                     {h}
                   </th>
@@ -37,20 +53,20 @@ export default function HistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {runs?.length === 0 && (
+              {entries?.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-copy-13 text-gray-900">
+                  <td colSpan={8} className="px-4 py-8 text-center text-copy-13 text-gray-900">
                     Belum ada run.
                   </td>
                 </tr>
               )}
-              {runs?.map((r) => (
+              {entries?.map((r) => (
                 <tr key={r.run_id} className="border-t border-gray-alpha-400">
                   <td className="px-4 py-2 font-medium">{r.run_id}</td>
                   <td className="px-4 py-2 tabular-nums text-gray-900">{r.created_at?.slice(0, 19).replace("T", " ") ?? "—"}</td>
                   <td className="px-4 py-2">{r.load_source ?? "—"}</td>
                   <td className="px-4 py-2">{OPTIMIZATION_MODES.find((m) => m.value === r.optimization_mode)?.label ?? "—"}</td>
-                  <td className="px-4 py-2">{r.termination_condition ?? r.solver_status ?? "—"}</td>
+                  <td className="px-4 py-2">{r.termination_condition ?? "—"}</td>
                   <td className="px-4 py-2">
                     <span
                       className={`inline-flex items-center gap-1.5 ${r.status === "failed" ? "text-red-900" : r.status === "running" ? "text-blue-900" : "text-green-900"}`}
@@ -62,9 +78,29 @@ export default function HistoryPage() {
                       {{ done: "Selesai", failed: "Gagal", running: "Berjalan" }[r.status] ?? r.status}
                     </span>
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-4 py-2">
+                    <span className="inline-flex items-center gap-2 text-gray-900">
+                      {r.local && (
+                        <span title="Folder runs lokal" className="inline-flex items-center gap-1">
+                          <HardDrive size={13} aria-hidden /> Lokal
+                        </span>
+                      )}
+                      {r.cloud && (
+                        <span title="Supabase" className="inline-flex items-center gap-1 text-blue-900">
+                          <Cloud size={13} aria-hidden /> Cloud
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    {r.status === "done" && r.local && !r.cloud && cloud.configured && (
+                      <Button size="sm" variant="tertiary" disabled={saving !== null} onClick={() => save(r.run_id)}>
+                        {saving === r.run_id ? "Menyimpan…" : "Simpan ke cloud"}
+                      </Button>
+                    )}
                     {r.status === "done" && (
                       <Button
+                        size="sm"
                         variant="tertiary"
                         onClick={() => {
                           setSelectedRunId(r.run_id);

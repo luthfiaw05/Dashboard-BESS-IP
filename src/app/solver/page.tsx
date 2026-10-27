@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { annualizationFactor, fmt, type Form } from "@/lib/model";
 
 export default function SolverPage() {
-  const { form, update, activeRun, runError } = useAppState();
+  const { form, update, activeRun, runError, cloudSave } = useAppState();
   const s = form.solver;
   const set = (patch: Partial<Form["solver"]>) => update((f) => ({ ...f, solver: { ...f.solver, ...patch } }));
   const rolling = form.optimization_mode === "rolling_horizon_fixed_bess";
@@ -166,7 +166,13 @@ export default function SolverPage() {
                       Lihat hasil →
                     </Link>
                   )}
+                  {cloudSave?.runId === activeRun.run_id && (
+                    <span className={cloudSave.status === "failed" ? "text-red-900" : "text-gray-900"}>
+                      {cloudSave.status === "saving" ? "Menyimpan ke Supabase…" : cloudSave.status === "saved" ? "Tersimpan di Supabase" : "Gagal menyimpan ke Supabase"}
+                    </span>
+                  )}
                 </div>
+                {cloudSave?.runId === activeRun.run_id && cloudSave.error && <Notice tone="warning">{cloudSave.error}</Notice>}
                 {activeRun.error && <Notice tone="error">{activeRun.error}</Notice>}
                 {activeRun.messages.length > 0 && (
                   <ol className="flex flex-col gap-1 text-label-13 text-gray-900">

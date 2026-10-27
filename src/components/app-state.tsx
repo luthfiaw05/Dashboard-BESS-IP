@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, type RunState } from "@/lib/api";
+import { cloud, saveRunToCloud } from "@/lib/cloud";
 import { EMPTY_FORM, toPayload, type Form } from "@/lib/model";
 
 const STORAGE_KEY = "bess-dashboard-form-v1";
@@ -15,7 +16,10 @@ type Ctx = {
   startRun: () => Promise<void>;
   selectedRunId: string | null;
   setSelectedRunId: (id: string | null) => void;
+  cloudSave: CloudSave | null;
 };
+
+export type CloudSave = { runId: string; status: "saving" | "saved" | "failed"; error?: string };
 
 const AppState = createContext<Ctx | null>(null);
 
@@ -24,6 +28,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [activeRun, setActiveRun] = useState<RunState | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [cloudSave, setCloudSave] = useState<CloudSave | null>(null);
   const loaded = useRef(false);
 
   // Restore the viewer's own entries (never sample data) once hydration is done,
@@ -53,7 +58,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       try {
         const next = await api.run(id);
         setActiveRun(next);
-        if (next.status === "done") setSelectedRunId(id);
+        if (next.status === "done") {
+          setSelectedRunId(id);
+          if (cloud.configured) {
+            setCloudSave({ runId: id, status: "saving" });
+            saveRunToCloud(id)
+              .then(() => setCloudSave({ runId: id, status: "saved" }))
+              .catch((e) => setCloudSave({ runId: id, status: "failed", error: e instanceof Error ? e.message : String(e) }));
+          }
+        }
       } catch {}
     }, 1500);
     return () => clearInterval(timer);
@@ -78,8 +91,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       startRun,
       selectedRunId,
       setSelectedRunId,
+      cloudSave,
     }),
-    [form, activeRun, runError, startRun, selectedRunId],
+    [form, activeRun, runError, startRun, selectedRunId, cloudSave],
   );
 
   return <AppState.Provider value={value}>{children}</AppState.Provider>;

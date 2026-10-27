@@ -5,37 +5,35 @@ import { useEffect, useMemo, useState } from "react";
 import { useAppState } from "@/components/app-state";
 import { CATEGORICAL, PfChart, SERIES, type Series } from "@/components/pf-chart";
 import { Card, EmptyState, Field, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
-import { api, errorText, type ResultSet, type RunListItem, type RunResults } from "@/lib/api";
+import { errorText, type ResultSet, type RunResults } from "@/lib/api";
+import { loadResults, useRunList } from "@/lib/cloud";
 import { fmtOrDash } from "@/lib/model";
 
 export default function ResultsPage() {
-  const { selectedRunId, setSelectedRunId, activeRun } = useAppState();
-  const [runs, setRuns] = useState<RunListItem[] | null>(null);
-  const [results, setResults] = useState<{ id: string; data: RunResults | null; error: string | null } | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  const { selectedRunId, setSelectedRunId, activeRun, cloudSave } = useAppState();
+  const { entries, localError, cloudError } = useRunList(`${activeRun?.status}-${cloudSave?.status}`);
+  const [results, setResults] = useState<{
+    id: string;
+    data: RunResults | null;
+    source: "lokal" | "cloud" | null;
+    error: string | null;
+  } | null>(null);
 
-  useEffect(() => {
-    api
-      .runs()
-      .then(setRuns)
-      .catch((e) => setListError(errorText(e)));
-  }, [activeRun?.status]);
-
-  const doneRuns = (runs ?? []).filter((r) => r.status === "done");
+  const doneRuns = (entries ?? []).filter((r) => r.status === "done");
   const runId = selectedRunId ?? doneRuns[0]?.run_id ?? null;
 
   useEffect(() => {
     if (!runId) return;
     let cancelled = false;
-    api
-      .results(runId)
-      .then((data) => !cancelled && setResults({ id: runId, data, error: null }))
-      .catch((e) => !cancelled && setResults({ id: runId, data: null, error: errorText(e) }));
+    loadResults(runId)
+      .then(({ data, source }) => !cancelled && setResults({ id: runId, data, source, error: null }))
+      .catch((e) => !cancelled && setResults({ id: runId, data: null, source: null, error: errorText(e) }));
     return () => {
       cancelled = true;
     };
   }, [runId]);
 
+  const listError = localError ?? cloudError;
   const current = results && results.id === runId ? results : null;
   const base = current?.data?.base ?? null;
   const s = base?.summary ?? {};
@@ -53,7 +51,7 @@ export default function ResultsPage() {
               <Select
                 ariaLabel="Pilih run"
                 value={runId ?? ""}
-                options={doneRuns.map((r) => ({ value: r.run_id, label: r.run_id }))}
+                options={doneRuns.map((r) => ({ value: r.run_id, label: `${r.run_id}${r.local ? "" : " · cloud"}` }))}
                 onChange={(v) => setSelectedRunId(v)}
               />
             </div>
@@ -64,7 +62,12 @@ export default function ResultsPage() {
       {current?.error && <Notice tone="error">{current.error}</Notice>}
       <Section
         title="Ringkasan"
-        aside={<span className="text-label-13 text-gray-900">Run aktif: {runId ? <code className="text-blue-900">{runId}</code> : "—"}</span>}
+        aside={
+          <span className="text-label-13 text-gray-900">
+            Run aktif: {runId ? <code className="text-blue-900">{runId}</code> : "—"}
+            {current?.source && <> · dibaca dari {current.source === "cloud" ? "Supabase" : "folder runs lokal"}</>}
+          </span>
+        }
       />
       <section aria-label="Ringkasan" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Daya BESS optimal" value={fmtOrDash(s.bess_power_capacity_opt_mw)} unit="MW" note="bess_power_capacity_opt_mw" />
