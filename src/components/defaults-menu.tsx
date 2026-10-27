@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Download, Eraser, History, Settings, SlidersHorizontal, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { loadRunForm, useRunList } from "@/lib/cloud";
 import { EMPTY_FORM, type Form } from "@/lib/model";
 import { applySettings, clearSettings, useTemplates } from "@/lib/templates";
@@ -17,6 +18,8 @@ export function DefaultsMenu() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "restore">("menu");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const cancelClear = useCallback(() => setConfirmClear(false), []);
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const loaded = form.sources.settings;
@@ -66,6 +69,19 @@ export function DefaultsMenu() {
 
   return (
     <div ref={root} className="relative">
+      <ConfirmDialog
+        open={confirmClear}
+        danger
+        title="Clear the whole form?"
+        message="Every input on every page will be emptied. Export your settings first if you may need them again."
+        confirmLabel="Clear form"
+        onCancel={cancelClear}
+        onConfirm={() => {
+          reset();
+          setConfirmClear(false);
+          setNotice({ tone: "ok", text: "Form cleared" });
+        }}
+      />
       <button
         type="button"
         aria-label="Settings"
@@ -124,10 +140,8 @@ export function DefaultsMenu() {
                 label="Clear form"
                 hint="Empty every input on every page"
                 onClick={() => {
-                  if (window.confirm("Clear every input on every page?")) {
-                    reset();
-                    finish("Form cleared");
-                  }
+                  setOpen(false);
+                  setConfirmClear(true);
                 }}
               />
               <div className="my-1 border-t border-gray-alpha-400" />

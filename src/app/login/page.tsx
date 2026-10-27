@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Lock, Eye, EyeOff, AlertCircle } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, LogIn } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,88 +38,67 @@ export default function LoginPage() {
 
   return (
     <div className="flex h-screen w-full flex-col lg:flex-row bg-white overflow-hidden">
-      {/* Left Column: Login Form */}
-      <div className="flex w-full flex-1 flex-col justify-center px-6 py-6 sm:px-12 md:px-16 lg:w-1/2 lg:px-16 xl:px-24 h-full overflow-hidden">
-        <div className="mx-auto w-full max-w-[380px]">
-          {/* Institution Logos */}
-          <div className="flex items-center gap-5">
-            <div className="flex items-center justify-center">
-              <Image
-                src="/LOGO/UP2MUI%20DTE.svg"
-                alt="UP2M DTE FT UI"
-                width={68}
-                height={90}
-                priority
-                className="h-[64px] sm:h-[72px] w-auto object-contain"
-              />
-            </div>
-            <div className="flex items-center justify-center">
-              <Image
-                src="/LOGO/PLN.svg"
-                alt="PLN"
-                width={72}
-                height={72}
-                priority
-                className="h-[64px] w-[64px] sm:h-[72px] sm:w-[72px] object-contain rounded-sm"
-              />
-            </div>
+      {/* Left column: sign-in form, in the dashboard's own style (tokens from globals.css). */}
+      <div className="flex h-full w-full flex-1 flex-col px-6 py-8 sm:px-12 lg:w-1/2 lg:px-16 xl:px-24">
+        <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center">
+          <div className="flex items-center gap-4">
+            <Image src="/LOGO/PLN.svg" alt="PLN" width={56} height={56} priority className="h-14 w-14 object-contain" />
+            <Image
+              src="/LOGO/UP2MUI%20DTE.svg"
+              alt="UP2M DTE FT UI"
+              width={42}
+              height={56}
+              priority
+              className="h-14 w-auto object-contain"
+            />
           </div>
 
-          {/* Heading */}
-          <div className="mt-6 sm:mt-7 flex items-center gap-3">
-            <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#5569F2] shadow-sm">
-              <Lock className="h-5 w-5" strokeWidth={2.2} />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Sign In</h1>
-          </div>
+          <h1 className="mt-8 text-[28px] leading-9 font-semibold tracking-tight text-gray-1000">BESS IP Dashboard</h1>
+          <p className="mt-1.5 text-copy-14 text-gray-900">
+            BESS sizing study · PLN Indonesia Power × UP2M DTE FT UI. Sign in to continue.
+          </p>
 
-          {/* Login Form */}
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3.5">
-            <div>
-              <label htmlFor="username" className="block text-xs font-medium text-[#64748B] mb-1.5">
-                Username
-              </label>
+          <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-label-13 font-medium text-gray-1000">Username</span>
               <input
                 id="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Username"
                 required
                 autoComplete="username"
-                className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#1E293B] placeholder-[#94A3B8] outline-none transition-all focus:border-[#5569F2] focus:ring-4 focus:ring-[#EEF2FF]"
+                autoFocus
+                className="h-10 w-full rounded-sm bg-background-100 px-3 text-label-14 text-gray-1000 shadow-border outline-none transition-shadow focus-visible:shadow-focus"
               />
-            </div>
+            </label>
 
-            <div>
-              <label htmlFor="password" className="block text-xs font-medium text-[#64748B] mb-1.5">
-                Password
-              </label>
-              <div className="relative">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-label-13 font-medium text-gray-1000">Password</span>
+              <span className="relative">
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
                   required
                   autoComplete="current-password"
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 pr-11 text-sm text-[#1E293B] placeholder-[#94A3B8] outline-none transition-all focus:border-[#5569F2] focus:ring-4 focus:ring-[#EEF2FF]"
+                  className="h-10 w-full rounded-sm bg-background-100 px-3 pr-10 text-label-14 text-gray-1000 shadow-border outline-none transition-shadow focus-visible:shadow-focus"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-[#94A3B8] hover:text-[#475569] transition-colors"
+                  className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-sm text-gray-700 hover:text-gray-1000"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPassword ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
                 </button>
-              </div>
-            </div>
+              </span>
+            </label>
 
             {error && (
-              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
-                <AlertCircle className="h-4 w-4 shrink-0" />
+              <div role="alert" className="flex items-center gap-2 rounded-md bg-red-100 px-3 py-2 text-copy-13 text-red-1000 shadow-[0_0_0_1px_var(--color-red-400)]">
+                <AlertCircle size={15} className="shrink-0" aria-hidden />
                 <span>{error}</span>
               </div>
             )}
@@ -127,17 +106,17 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="mt-1 w-full rounded-lg bg-[#5B6EF5] py-2.5 px-4 text-center text-sm font-medium text-white shadow-sm transition-all hover:bg-[#4B5EE5] active:bg-[#3D4FD6] disabled:opacity-70 cursor-pointer"
+              className="mt-2 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-sm bg-blue-700 px-4 text-button-14 text-background-100 transition-colors hover:bg-blue-800 disabled:cursor-wait disabled:opacity-70"
             >
-              {isLoading ? "Signing in..." : "Sign In"}
+              <LogIn size={16} aria-hidden />
+              {isLoading ? "Signing in…" : "Sign in"}
             </button>
           </form>
-
-          {/* Quick Demo Credentials Reminder */}
-          <div className="mt-5 rounded-lg bg-slate-50 border border-slate-100 py-2 px-3 text-center text-xs text-slate-500">
-            Demo credentials: <span className="font-semibold text-slate-700">admin</span> / <span className="font-semibold text-slate-700">admin123</span>
-          </div>
         </div>
+
+        <p className="mx-auto w-full max-w-[360px] text-label-12 text-gray-700">
+          PLN Indonesia Power × UP2M DTE FT UI
+        </p>
       </div>
 
       {/* Right Column: Graphic Artwork */}
