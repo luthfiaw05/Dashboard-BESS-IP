@@ -1,13 +1,29 @@
 // Client for the FastAPI bridge (04_Dashboard/backend), proxied at /api by next.config.ts.
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly offline = false,
+  ) {
+    super(message);
+  }
+}
+
+export const OFFLINE_MESSAGE = "Backend model belum berjalan. Jalankan 04_Dashboard/backend/start.ps1.";
+
+// Errors worth showing inline; the offline case is shown once by BackendBanner.
+export const errorText = (e: unknown) => (e instanceof ApiError ? (e.offline ? null : e.message) : String(e));
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, init);
   } catch {
-    throw new ApiError("Backend model tidak dapat dihubungi. Jalankan backend di 127.0.0.1:8000.");
+    throw new ApiError(OFFLINE_MESSAGE, true);
+  }
+  // The Next.js proxy answers with a plain-text 5xx when nothing listens on port 8000.
+  if (res.status >= 500 && !res.headers.get("content-type")?.includes("json")) {
+    throw new ApiError(OFFLINE_MESSAGE, true);
   }
   if (!res.ok) {
     let detail = res.statusText;

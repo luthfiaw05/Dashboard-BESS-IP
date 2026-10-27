@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The PyPSA model bridge (04_Dashboard/backend) serves /api on port 8000.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" }];
+  },
 };
 
 export default nextConfig;

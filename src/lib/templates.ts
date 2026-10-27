@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, api, type Templates } from "@/lib/api";
+import { api, errorText, type Templates } from "@/lib/api";
 import { EMPTY_GENERATOR, type CurvePoint, type Form, type GeneratorRow, type Num } from "@/lib/model";
 
 let cache: Promise<Templates> | null = null;
@@ -13,7 +13,7 @@ export function useTemplates() {
     cache ??= api.templates();
     cache.then(setData).catch((e) => {
       cache = null;
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorText(e));
     });
   }, []);
   return { data, error };
@@ -48,7 +48,7 @@ export function applySettings(form: Form, t: Templates): Form {
     },
     solver: {
       ...form.solver,
-      solver: model.solver === "highs" ? "highs" : model.solver === "gurobi" ? "gurobi" : "",
+      solver: (["gurobi", "scip", "highs"].includes(String(model.solver)) ? String(model.solver) : "") as Form["solver"]["solver"],
       load_shedding_penalty_per_mwh: num(model.load_shedding_penalty_per_mwh),
       time_limit_seconds: num(model.time_limit_seconds),
       mip_gap: num(model.mip_gap),

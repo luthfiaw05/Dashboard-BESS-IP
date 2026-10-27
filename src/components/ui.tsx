@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Loader2, Play } from "lucide-react";
+import { useAppState } from "@/components/app-state";
 import type { Num } from "@/lib/model";
 
 export function PageHeader({
@@ -8,21 +11,60 @@ export function PageHeader({
   title,
   description,
   actions,
+  run = true,
 }: {
   crumb: string;
   title: string;
   description: string;
   actions?: React.ReactNode;
+  run?: boolean;
 }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-alpha-400 pb-6">
       <div className="min-w-0">
-        <p className="text-label-13 text-gray-900">{crumb}</p>
-        <h1 className="mt-1 text-heading-32">{title}</h1>
+        <p className="text-label-13 text-gray-900">PLN Indonesia Power / BESS / {crumb}</p>
+        <h1 className="mt-1.5 text-[28px] leading-9 font-semibold tracking-tight">{title}</h1>
         <p className="mt-1.5 max-w-2xl text-copy-14 text-gray-900">{description}</p>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      {(actions || run) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {actions}
+          {run && <RunButton />}
+        </div>
+      )}
     </header>
+  );
+}
+
+export function RunButton() {
+  const { activeRun, startRun } = useAppState();
+  const router = useRouter();
+  const running = activeRun?.status === "running";
+  return (
+    <Button
+      variant="primary"
+      disabled={running}
+      onClick={async () => {
+        await startRun();
+        router.push("/solver#status");
+      }}
+    >
+      {running ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
+      {running ? "Model berjalan…" : "Jalankan model"}
+    </Button>
+  );
+}
+
+// Heading for a group of cards, placed outside the cards.
+export function Section({ title, description, aside }: { title: string; description?: string; aside?: React.ReactNode }) {
+  return (
+    <div className="-mb-2 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="text-heading-16">{title}</h2>
+        {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
+      </div>
+      {aside}
+    </div>
   );
 }
 
@@ -34,7 +76,7 @@ export function Card({
   className = "",
   bodyClassName = "p-5",
 }: {
-  title?: string;
+  title?: React.ReactNode;
   description?: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
@@ -42,22 +84,22 @@ export function Card({
   bodyClassName?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-lg bg-background-100 shadow-card ${className}`}>
+    <section className={`flex flex-col overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100 ${className}`}>
       {title && (
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-alpha-400 px-5 py-4">
           <div className="min-w-0">
-            <h2 className="text-heading-16">{title}</h2>
+            <h3 className="text-heading-16">{title}</h3>
             {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
           </div>
           {aside}
         </div>
       )}
-      <div className={bodyClassName}>{children}</div>
+      <div className={`flex-1 ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
 
-// Model label, model parameter name and unit, exactly as in the model.
+// Friendly label with unit addon and a short hint; the model parameter name is a tooltip.
 export function Field({
   label,
   param,
@@ -65,7 +107,7 @@ export function Field({
   help,
   children,
 }: {
-  label: string;
+  label?: string;
   param?: string;
   unit?: string;
   help?: string;
@@ -73,22 +115,28 @@ export function Field({
 }) {
   return (
     <label className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-label-13 font-medium text-gray-1000">{label}</span>
-      {children}
-      {(param || help) && (
-        <span className="text-label-12 text-gray-900">
-          {param && <code className="text-[11px]">{param}</code>}
-          {param && unit && " · "}
-          {unit}
-          {help && <span className="block">{help}</span>}
+      {label && (
+        <span className="text-label-13 text-gray-1000" title={param}>
+          {label}
         </span>
       )}
+      {unit ? (
+        <span className="flex h-8 items-stretch overflow-hidden rounded-sm bg-background-100 shadow-border focus-within:shadow-focus *:rounded-none *:shadow-none">
+          {children}
+          <span className="flex shrink-0 items-center border-l border-gray-alpha-400 bg-background-200 px-2.5 text-label-12 whitespace-nowrap text-gray-900">
+            {unit}
+          </span>
+        </span>
+      ) : (
+        children
+      )}
+      {help && <span className="text-label-12 text-gray-900">{help}</span>}
     </label>
   );
 }
 
 const inputClass =
-  "h-9 w-full min-w-0 rounded-sm bg-background-100 px-3 text-label-14 tabular-nums shadow-border outline-none transition-shadow duration-150 placeholder:text-gray-700 focus-visible:shadow-focus disabled:bg-background-200 disabled:text-gray-700";
+  "h-8 w-full min-w-0 rounded-sm bg-background-100 px-2.5 text-label-13 tabular-nums shadow-border outline-none transition-shadow duration-150 placeholder:text-gray-700 focus-visible:shadow-focus disabled:bg-background-200 disabled:text-gray-700";
 
 export function NumInput({
   value,
@@ -169,7 +217,7 @@ export function Select<T extends string | number>({
   return (
     <select
       aria-label={ariaLabel}
-      className={`${inputClass} cursor-pointer pr-8`}
+      className={`${inputClass} cursor-pointer pr-7`}
       value={index < 0 ? "" : String(index)}
       disabled={disabled}
       onChange={(e) => onChange(options[Number(e.target.value)].value)}
@@ -183,6 +231,114 @@ export function Select<T extends string | number>({
         </option>
       ))}
     </select>
+  );
+}
+
+// Short exclusive choices. An empty value selects nothing: nothing is chosen for the user.
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  disabled,
+  full,
+}: {
+  value: T | "";
+  options: { value: T; label: string; title?: string }[];
+  onChange: (v: T) => void;
+  ariaLabel: string;
+  disabled?: boolean;
+  full?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={`${full ? "flex w-full" : "inline-flex"} h-8 shrink-0 rounded-sm bg-gray-100 p-0.5 ${disabled ? "opacity-50" : ""}`}
+    >
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={o.title}
+            disabled={disabled}
+            onClick={() => onChange(o.value)}
+            className={`flex-1 cursor-pointer rounded-[5px] px-3 text-label-13 whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed ${
+              active ? "bg-background-100 font-medium text-gray-1000 shadow-border" : "text-gray-900 hover:text-gray-1000"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Label on the left, control on the right; rows stack with a divider.
+export function SettingRow({
+  label,
+  param,
+  help,
+  children,
+}: {
+  label: string;
+  param?: string;
+  help?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5 first:pt-0 last:pb-0 [&+&]:border-t [&+&]:border-gray-alpha-400">
+      <div className="min-w-0 flex-1">
+        <p className="text-label-14 font-medium" title={param}>
+          {label}
+        </p>
+        {help && <p className="mt-0.5 text-label-12 text-gray-900">{help}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+// Checkbox constraint with its value input inline on the right.
+export function ToggleRow({
+  checked,
+  onChange,
+  label,
+  param,
+  help,
+  disabled,
+  children,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  param?: string;
+  help?: React.ReactNode;
+  disabled?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 [&+&]:border-t [&+&]:border-gray-alpha-400">
+      <label className={`flex min-w-0 flex-1 items-start gap-3 ${disabled ? "opacity-60" : "cursor-pointer"}`}>
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-blue-700"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="min-w-0" title={param}>
+          <span className="block text-label-14 font-medium">{label}</span>
+          {help && <span className="mt-0.5 block text-label-12 text-gray-900">{help}</span>}
+        </span>
+      </label>
+      {children && <div className="w-44 shrink-0">{children}</div>}
+    </div>
   );
 }
 
@@ -210,15 +366,9 @@ export function Checkbox({
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
-      <span className="min-w-0">
+      <span className="min-w-0" title={param}>
         <span className="block text-label-14 font-medium">{label}</span>
-        {(param || help) && (
-          <span className="block text-label-12 text-gray-900">
-            {param && <code className="text-[11px]">{param}</code>}
-            {param && help && " · "}
-            {help}
-          </span>
-        )}
+        {help && <span className="block text-label-12 text-gray-900">{help}</span>}
       </span>
     </label>
   );
@@ -230,15 +380,17 @@ export function Button({
   variant = "secondary",
   disabled,
   type = "button",
+  size = "md",
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "tertiary";
   disabled?: boolean;
   type?: "button" | "submit";
+  size?: "sm" | "md";
 }) {
   const styles = {
-    primary: "bg-gray-1000 text-background-100 hover:bg-gray-1000/90",
+    primary: "bg-gray-1000 text-background-100 hover:bg-gray-1000/85",
     secondary: "bg-background-100 shadow-border hover:bg-gray-100",
     tertiary: "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000",
   }[variant];
@@ -247,7 +399,9 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm px-3.5 text-button-14 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${styles}`}
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm text-button-14 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+        size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-4"
+      } ${styles}`}
     >
       {children}
     </button>
@@ -273,15 +427,26 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
   return <div className={`rounded-md px-4 py-3 text-copy-13 ${styles}`}>{children}</div>;
 }
 
+// Dashed placeholder for content that appears after input or a run.
+export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-500 bg-background-200 px-6 py-10 text-center">
+      <p className="text-heading-14">{title}</p>
+      {children && <p className="max-w-md text-copy-13 text-gray-900">{children}</p>}
+      {action && <div className="mt-3">{action}</div>}
+    </div>
+  );
+}
+
 export function Stat({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
   return (
-    <div className="rounded-lg bg-background-100 p-5 shadow-card">
+    <div className="rounded-md border border-gray-alpha-400 bg-background-100 p-5">
       <p className="text-label-13 text-gray-900">{label}</p>
-      <p className="mt-2 text-heading-24 tabular-nums">
+      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-tight tabular-nums">
         {value}
-        {unit && value !== "—" && <span className="ml-1 text-heading-14 text-gray-900">{unit}</span>}
+        {unit && <span className="ml-1.5 text-heading-14 text-gray-900">{unit}</span>}
       </p>
-      {note && <p className="mt-1 text-label-12 text-gray-900">{note}</p>}
+      {note && <p className="mt-2 text-label-12 text-gray-900">{note}</p>}
     </div>
   );
 }
@@ -300,4 +465,9 @@ export function NeedsInput({ text, href, cta }: { text: string; href: string; ct
 export function Grid({ cols = 3, children }: { cols?: 2 | 3 | 4; children: React.ReactNode }) {
   const c = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[cols];
   return <div className={`grid gap-4 ${c}`}>{children}</div>;
+}
+
+// Group label inside a card ("Teknis", "Komersial").
+export function SubLabel({ children }: { children: React.ReactNode }) {
+  return <p className="mb-3 text-label-12 font-medium text-gray-900">{children}</p>;
 }

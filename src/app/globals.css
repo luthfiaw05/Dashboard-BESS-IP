@@ -154,9 +154,20 @@
 }
 
 body {
-  background: var(--color-background-200);
+  background: var(--color-background-100);
   color: var(--color-gray-1000);
   font-family: var(--font-sans);
+}
+
+/* Spinner arrows eat the width of compact numeric fields. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 :focus-visible {

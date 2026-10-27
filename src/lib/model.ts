@@ -8,9 +8,9 @@
 export type Num = number | null;
 
 export const OPTIMIZATION_MODES = [
-  { value: "full_horizon_bess_sizing", label: "Full horizon (optimize BESS capacity)" },
-  { value: "rolling_horizon_fixed_bess", label: "Rolling horizon warm start (fixed BESS capacity)" },
-  { value: "full_horizon_no_bess_mip_start", label: "Full horizon warm start (solve without BESS first)" },
+  { value: "full_horizon_bess_sizing", label: "Horizon penuh · optimasi kapasitas BESS" },
+  { value: "rolling_horizon_fixed_bess", label: "Rolling horizon · kapasitas BESS tetap" },
+  { value: "full_horizon_no_bess_mip_start", label: "Horizon penuh · warm start tanpa BESS dulu" },
 ] as const;
 export type OptimizationMode = (typeof OPTIMIZATION_MODES)[number]["value"];
 
@@ -87,10 +87,10 @@ export type Form = {
   sensitivity: {
     enabled: boolean;
     scenarios: string[];
-    values: Record<string, Record<string, Num>>; // row key → scenario → value
+    values: Record<string, Record<string, Num>>; // row key → scenario column index → value
   };
   solver: {
-    solver: "" | "gurobi" | "highs";
+    solver: "" | "gurobi" | "scip" | "highs";
     load_shedding_penalty_per_mwh: Num;
     time_limit_seconds: Num;
     mip_gap: Num;
@@ -254,14 +254,17 @@ export function toPayload(form: Form) {
         Generator: r.Generator,
         Base: r.Base,
         Unit: r.Unit,
-        ...Object.fromEntries(form.sensitivity.scenarios.map((s) => [s, form.sensitivity.values[r.key]?.[s] ?? null])),
+        ...Object.fromEntries(
+          form.sensitivity.scenarios.map((s, i) => [s.trim(), form.sensitivity.values[r.key]?.[String(i)] ?? null]),
+        ),
       })),
     },
     solver: form.solver,
   };
 }
 
-const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+// signDisplay "negative" keeps solver residuals such as -1e-9 from showing as "-0".
+const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2, signDisplay: "negative" });
 export const fmt = (x: number) => nf.format(x);
 export const fmtOrDash = (x: unknown) => {
   const n = typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" ? Number(x) : NaN;

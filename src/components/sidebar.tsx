@@ -3,25 +3,36 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  Activity,
+  BatteryCharging,
+  Factory,
+  FileSpreadsheet,
+  History,
+  Play,
+  SlidersHorizontal,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
 import { useAppState } from "@/components/app-state";
 
-const GROUPS: { title: string; items: { href: string; label: string }[] }[] = [
+const GROUPS: { title: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
   {
     title: "Input model",
     items: [
-      { href: "/data", label: "1 · Data & periode" },
-      { href: "/pembangkit", label: "2 · Pembangkit & biaya" },
-      { href: "/solar", label: "3 · Solar PV" },
-      { href: "/bess", label: "4 · BESS & pasangan PLTU" },
-      { href: "/sensitivitas", label: "5 · Sensitivitas" },
-      { href: "/solver", label: "6 · Solver & run" },
+      { href: "/data", label: "Data beban & periode", icon: FileSpreadsheet },
+      { href: "/pembangkit", label: "Pembangkit & biaya", icon: Factory },
+      { href: "/solar", label: "Solar PV", icon: Sun },
+      { href: "/bess", label: "BESS & PLTU pasangan", icon: BatteryCharging },
+      { href: "/sensitivitas", label: "Sensitivitas", icon: SlidersHorizontal },
+      { href: "/solver", label: "Jalankan model", icon: Play },
     ],
   },
   {
     title: "Hasil",
     items: [
-      { href: "/", label: "Hasil run" },
-      { href: "/riwayat", label: "Riwayat run" },
+      { href: "/", label: "Hasil run", icon: Activity },
+      { href: "/riwayat", label: "Riwayat run", icon: History },
     ],
   },
 ];
@@ -79,19 +90,20 @@ export function Sidebar() {
           {GROUPS.map((group) => (
             <div key={group.title} className="flex flex-col gap-0.5">
               <p className="px-3 pb-1.5 text-label-12 font-medium text-gray-900">{group.title}</p>
-              {group.items.map(({ href, label }) => {
+              {group.items.map(({ href, label, icon: Icon }) => {
                 const active = isActive(href);
                 return (
                   <Link
                     key={href}
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex h-9 items-center rounded-sm px-3 text-label-14 transition-colors duration-150 ${
+                    className={`flex h-9 items-center gap-2.5 rounded-sm px-3 text-label-14 transition-colors duration-150 ${
                       active
                         ? "bg-blue-100 font-medium text-blue-900"
                         : "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000"
                     }`}
                   >
+                    <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden />
                     {label}
                   </Link>
                 );

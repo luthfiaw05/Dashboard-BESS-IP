@@ -49,6 +49,9 @@ export const SERIES = {
   blueDark: "#104281",
 };
 
+// Categorical order validated for adjacent CVD separation (dataviz reference palette).
+export const CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+
 const M = { l: 64, r: 88, t: 10, b: 34 };
 const GRID = "#c9c9c9";
 const FRAME = "#171717";
@@ -95,7 +98,7 @@ export function PfChart({
   const allSeries = plots.flatMap((p, pi) => p.series.map((s) => ({ ...s, key: `${pi}:${s.key}`, unit: p.unit })));
 
   return (
-    <figure className="overflow-hidden rounded-lg bg-background-100 shadow-card">
+    <figure className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-alpha-400 px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-heading-16">{title}</h2>

@@ -26,13 +26,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const loaded = useRef(false);
 
-  // Restore the viewer's own entries (never sample data) after hydration.
+  // Restore the viewer's own entries (never sample data) once hydration is done,
+  // so the prerendered empty form and the first client render match.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setForm({ ...EMPTY_FORM, ...JSON.parse(saved) });
-    } catch {}
-    loaded.current = true;
+    queueMicrotask(() => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) setForm({ ...EMPTY_FORM, ...JSON.parse(saved) });
+      } catch {}
+      loaded.current = true;
+    });
   }, []);
 
   useEffect(() => {
