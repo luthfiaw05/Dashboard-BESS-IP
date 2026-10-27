@@ -9,7 +9,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isLoginPage = pathname === "/login";
 
   if (isLoginPage) {
-    return <main className="min-h-screen w-full bg-white">{children}</main>;
+    return <main className="h-screen w-full overflow-hidden bg-white">{children}</main>;
   }
 
   return (
