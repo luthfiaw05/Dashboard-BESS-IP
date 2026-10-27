@@ -2,16 +2,18 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BatteryCharging,
   Factory,
   FileSpreadsheet,
   History,
+  LogOut,
   Play,
   SlidersHorizontal,
   Sun,
+  User,
   type LucideIcon,
 } from "lucide-react";
 import { useAppState } from "@/components/app-state";
@@ -77,8 +79,18 @@ function RunStatus() {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   const items = GROUPS.flatMap((g) => g.items);
+
+  const handleLogout = () => {
+    document.cookie = "bess_session=; path=/; max-age=0; SameSite=Lax";
+    try {
+      localStorage.removeItem("bess_session");
+    } catch {}
+    router.push("/login");
+    router.refresh();
+  };
 
   return (
     <>
@@ -112,11 +124,37 @@ export function Sidebar() {
           ))}
         </nav>
         <RunStatus />
+        <div className="border-t border-gray-alpha-400 p-3">
+          <div className="flex items-center justify-between rounded-md bg-background-100 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <div className="flex size-7 items-center justify-center rounded-full bg-blue-100 text-blue-900">
+                <User size={14} />
+              </div>
+              <span className="text-label-13 font-medium text-gray-1000">admin</span>
+            </div>
+            <button
+              onClick={handleLogout}
+              title="Keluar"
+              className="flex items-center gap-1 text-label-12 text-gray-700 hover:text-red-600 transition-colors cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
       </aside>
 
       <header className="sticky top-0 z-20 border-b border-gray-alpha-400 bg-background-100 lg:hidden">
-        <div className="flex h-16 items-center px-4">
+        <div className="flex h-16 items-center justify-between px-4">
           <Logos size={40} />
+          <button
+            onClick={handleLogout}
+            title="Keluar"
+            className="flex items-center gap-1.5 rounded-md border border-gray-alpha-400 px-2.5 py-1 text-label-12 text-gray-900 hover:text-red-600 cursor-pointer"
+          >
+            <LogOut size={13} />
+            <span>Keluar</span>
+          </button>
         </div>
         <nav aria-label="Navigasi utama" className="flex gap-1 overflow-x-auto px-3 pb-2">
           {items.map(({ href, label }) => {
