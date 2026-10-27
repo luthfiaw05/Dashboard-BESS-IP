@@ -4,42 +4,30 @@ import { useEffect, useState } from "react";
 import { Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
-import {
-  Button,
-  Card,
-  Field,
-  Notice,
-  NumInput,
-  PageHeader,
-  Segmented,
-  Select,
-  SettingRow,
-  SourceBadge,
-  TextInput,
-} from "@/components/ui";
+import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { OPTIMIZATION_MODES, annualizationFactor, fmt, type Form, type OptimizationMode } from "@/lib/model";
-import { applySettings, useTemplates } from "@/lib/templates";
+import { useTemplates } from "@/lib/templates";
 import { useLoadFile } from "@/lib/use-load-file";
 
 const MODE_TEXT: Record<OptimizationMode, { title: string; help: string }> = {
   full_horizon_bess_sizing: {
-    title: "Optimasi kapasitas BESS",
-    help: "Satu solve untuk seluruh periode; optimizer memilih daya BESS.",
+    title: "Optimize BESS capacity",
+    help: "Single solve across the entire period; optimizer determines BESS power & capacity.",
   },
   rolling_horizon_fixed_bess: {
-    title: "Kapasitas BESS tetap",
-    help: "Dispatch per jendela waktu (rolling horizon) dengan daya BESS yang Anda tetapkan.",
+    title: "Fixed BESS capacity",
+    help: "Dispatch per time window (rolling horizon) with fixed BESS capacity you specify.",
   },
   full_horizon_no_bess_mip_start: {
-    title: "Warm start tanpa BESS",
-    help: "Solve tanpa BESS dulu sebagai titik awal, lalu optimasi kapasitas BESS.",
+    title: "Warm start without BESS",
+    help: "Solve without BESS first as an initial point, then optimize BESS capacity.",
   },
 };
 
 const DELIMITERS = [
-  { value: ";", label: "; titik koma" },
-  { value: ",", label: ", koma" },
+  { value: ";", label: "; semicolon" },
+  { value: ",", label: ", comma" },
   { value: "\t", label: "Tab" },
 ];
 
@@ -57,23 +45,15 @@ export default function DataPage() {
   return (
     <>
       <PageHeader
-        crumb="Data beban"
-        title="Data beban & periode"
-        description="Pilih metode simulasi, file profil beban, kolom yang dibaca model, dan rentang waktu simulasi."
-        actions={
-          <>
-            <SourceBadge path={form.sources.settings} />
-            <Button disabled={!templates} onClick={() => templates && update((f) => applySettings(f, templates))}>
-              Isi dari settings.toml
-            </Button>
-          </>
-        }
+        crumb="Load data"
+        title="Load data & period"
+        description="Select simulation method, load profile file, columns read by the model, and simulation timeframe."
       />
       {templateError && <Notice tone="error">{templateError}</Notice>}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Metode simulasi" description="Menentukan apakah kapasitas BESS dioptimasi atau ditetapkan.">
-          <div role="radiogroup" aria-label="Mode optimasi" className="flex flex-col gap-2">
+        <Card title="Simulation method" description="Determines whether BESS capacity is optimized or fixed.">
+          <div role="radiogroup" aria-label="Optimization mode" className="flex flex-col gap-2">
             {OPTIMIZATION_MODES.map((m) => {
               const active = form.optimization_mode === m.value;
               return (
@@ -106,41 +86,41 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Sumber data beban" description="File CSV dengan deret waktu beban. Model hanya membaca kolom yang Anda pilih.">
+        <Card title="Load data source" description="CSV file with load time-series. The model only reads the columns you select.">
           <div className="flex flex-col gap-5">
-            <SettingRow label="Asal file" param="load.source">
+            <SettingRow label="File source" param="load.source">
               <Segmented
-                ariaLabel="Asal file"
+                ariaLabel="File source"
                 value={l.source}
                 options={[
-                  { value: "project", label: "Folder model" },
-                  { value: "upload", label: "Unggah CSV" },
+                  { value: "project", label: "Model folder" },
+                  { value: "upload", label: "Upload CSV" },
                 ]}
                 onChange={(v) => setLoad({ source: v })}
               />
             </SettingRow>
             {l.source === "project" && (
-              <Field label="File beban" param="files.load">
+              <Field label="Load file" param="files.load">
                 <Select
                   value={l.project_path}
                   options={(templates?.load_files ?? []).map((p) => ({ value: p, label: p }))}
-                  placeholder={templates ? "Pilih file…" : "Daftar file belum tersedia"}
+                  placeholder={templates ? "Select file…" : "File list not available"}
                   onChange={(v) => setLoad({ project_path: v })}
                 />
               </Field>
             )}
             {l.source === "upload" && <UploadBox onUploaded={(u) => setLoad(u)} current={l.upload_name} />}
-            <Field label="Pemisah kolom" param="load.delimiter">
+            <Field label="Delimiter" param="load.delimiter">
               <div className="flex flex-wrap items-center gap-3">
                 <Segmented
-                  ariaLabel="Pemisah kolom"
+                  ariaLabel="Delimiter"
                   value={knownDelimiter ? l.delimiter : ""}
                   options={DELIMITERS}
                   onChange={(v) => setLoad({ delimiter: v })}
                 />
                 {!knownDelimiter && l.delimiter && (
                   <div className="w-20">
-                    <TextInput ariaLabel="Pemisah lain" value={l.delimiter} onChange={(v) => setLoad({ delimiter: v })} />
+                    <TextInput ariaLabel="Custom delimiter" value={l.delimiter} onChange={(v) => setLoad({ delimiter: v })} />
                   </div>
                 )}
               </div>
@@ -148,59 +128,59 @@ export default function DataPage() {
             {file.error && <Notice tone="error">{file.error}</Notice>}
             {file.info && (
               <p className="text-label-12 text-gray-900">
-                Terbaca {file.info.row_count.toLocaleString("id-ID")} baris · {file.info.columns.length} kolom
+                Parsed {file.info.row_count.toLocaleString("en-US")} rows · {file.info.columns.length} columns
               </p>
             )}
           </div>
         </Card>
 
-        <Card title="Profil beban" description="Kolom yang dibaca dan cara profil dibentuk.">
+        <Card title="Load profile" description="Columns to read and how the profile is formed.">
           <div className="flex flex-col gap-5">
             <SettingRow
-              label="Jenis profil"
+              label="Profile type"
               param="load.profile_mode"
               help={
                 statistical
-                  ? "Persentil yang sama pada setiap jam dari seluruh hari: satu hari representatif."
+                  ? "Same percentile for each hour across all days: one representative day."
                   : l.profile_mode === "chronological"
-                    ? "Deret waktu apa adanya sesuai periode simulasi."
+                    ? "Time-series as-is matching the simulation period."
                     : undefined
               }
             >
               <Segmented
-                ariaLabel="Jenis profil"
+                ariaLabel="Profile type"
                 value={l.profile_mode}
                 options={[
-                  { value: "chronological", label: "Kronologis" },
-                  { value: "daily_percentile", label: "Persentil harian" },
+                  { value: "chronological", label: "Chronological" },
+                  { value: "daily_percentile", label: "Daily percentile" },
                 ]}
                 onChange={(v) => setLoad({ profile_mode: v })}
               />
             </SettingRow>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Kolom waktu" param="load.timestamp_column">
+              <Field label="Timestamp column" param="load.timestamp_column">
                 <Select
                   value={l.timestamp_column}
                   options={columns}
                   disabled={!columns.length}
-                  placeholder={columns.length ? "Pilih…" : "Pilih file dulu"}
+                  placeholder={columns.length ? "Select…" : "Select file first"}
                   onChange={(v) => setLoad({ timestamp_column: v })}
                 />
               </Field>
-              <Field label="Kolom beban (MW)" param="load.load_column">
+              <Field label="Load column (MW)" param="load.load_column">
                 <Select
                   value={l.load_column}
                   options={columns}
                   disabled={!columns.length}
-                  placeholder={columns.length ? "Pilih…" : "Pilih file dulu"}
+                  placeholder={columns.length ? "Select…" : "Select file first"}
                   onChange={(v) => setLoad({ load_column: v })}
                 />
               </Field>
-              <Field label="Interval data" param="load.interval_minutes" unit="menit">
+              <Field label="Data interval" param="load.interval_minutes" unit="min">
                 <NumInput value={l.interval_minutes} min={1} max={1440} step={1} onChange={(v) => setLoad({ interval_minutes: v })} />
               </Field>
               {statistical && (
-                <Field label="Persentil beban" param="load.profile_percentile" unit="P%" help="90 = P90">
+                <Field label="Load percentile" param="load.profile_percentile" unit="P%" help="90 = P90">
                   <NumInput value={l.profile_percentile} min={0} max={100} onChange={(v) => setLoad({ profile_percentile: v })} />
                 </Field>
               )}
@@ -208,13 +188,13 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Periode simulasi" description="Rentang waktu yang dimodelkan dan faktor anualisasi biaya.">
+        <Card title="Simulation period" description="Model time range and cost annualization factor.">
           <div className="flex flex-col gap-5">
             {statistical ? (
-              <p className="text-copy-13 text-gray-900">Profil persentil harian selalu memodelkan tepat 24 jam.</p>
+              <p className="text-copy-13 text-gray-900">Daily percentile profile always models exactly 24 hours.</p>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Mulai" param="load.start" help="Kosong = baris pertama file">
+                <Field label="Start" param="load.start" help="Empty = first row of file">
                   <input
                     type="datetime-local"
                     className="h-8 w-full rounded-sm bg-background-100 px-2.5 text-label-13 shadow-border outline-none focus-visible:shadow-focus"
@@ -222,7 +202,7 @@ export default function DataPage() {
                     onChange={(e) => setLoad({ start: e.target.value ? e.target.value.replace("T", " ") + ":00" : "" })}
                   />
                 </Field>
-                <Field label="Durasi" param="load.duration_hours" unit="jam" help="Kosong = seluruh baris file">
+                <Field label="Duration" param="load.duration_hours" unit="hours" help="Empty = entire file length">
                   <TextInput value={l.duration_hours} onChange={(v) => setLoad({ duration_hours: v })} />
                 </Field>
               </div>
@@ -230,9 +210,9 @@ export default function DataPage() {
             <div className="flex items-center justify-between rounded-md bg-background-200 px-4 py-3 shadow-border">
               <div>
                 <p className="text-label-13 font-medium" title="annualization_factor">
-                  Faktor anualisasi
+                  Annualization factor
                 </p>
-                <p className="text-label-12 text-gray-900">Otomatis: 365 × 24 ÷ durasi (jam)</p>
+                <p className="text-label-12 text-gray-900">Automatic: 365 × 24 ÷ duration (hours)</p>
               </div>
               <p className="text-heading-20 tabular-nums">{annual === null ? "—" : `${fmt(annual)}×`}</p>
             </div>
@@ -259,14 +239,14 @@ function UploadBox({
     <div className="flex flex-col gap-2">
       <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-dashed border-gray-500 px-4 py-3.5 hover:bg-background-200">
         <span className="min-w-0">
-          <span className="block truncate text-label-14 font-medium">{current || "Profil beban"}</span>
+          <span className="block truncate text-label-14 font-medium">{current || "Load profile"}</span>
           <span className="block text-label-12 text-gray-900">
-            {current ? "Terunggah. Klik untuk mengganti file." : "Format .csv, satu baris per interval waktu"}
+            {current ? "Uploaded. Click to replace file." : ".csv format, one row per time step"}
           </span>
         </span>
         <span className="inline-flex h-8 shrink-0 items-center gap-2 rounded-sm bg-background-100 px-3 text-button-14 shadow-border">
           <Upload size={14} aria-hidden />
-          {busy ? "Mengunggah…" : "Unggah file"}
+          {busy ? "Uploading…" : "Upload file"}
         </span>
         <input
           type="file"
@@ -296,8 +276,8 @@ function UploadBox({
 function Preview({ info, name }: { info: { columns: string[]; row_count: number; preview: unknown[][] }; name: string }) {
   return (
     <Card
-      title="Pratinjau data"
-      description={`${name} · ${info.row_count.toLocaleString("id-ID")} baris · ${info.columns.length} kolom · 8 baris pertama`}
+      title="Data preview"
+      description={`${name} · ${info.row_count.toLocaleString("en-US")} rows · ${info.columns.length} columns · first 8 rows`}
       bodyClassName="p-0"
     >
       <div className="overflow-x-auto">
@@ -362,24 +342,24 @@ function DailyProfilePreview({ form }: { form: Form }) {
     <>
       {current && result.error && <Notice tone="error">{result.error}</Notice>}
       <PfChart
-        title="Profil beban harian"
-        description={`Persentil P${l.profile_percentile ?? "—"} pada setiap jam · dihitung oleh model`}
+        title="Daily load profile"
+        description={`Percentile P${l.profile_percentile ?? "—"} for each hour · computed by model`}
         x={x}
         xLabel="t"
         xUnit="h"
         plotHeight={280}
-        empty={data ? undefined : "Lengkapi file, kolom, interval dan persentil untuk membangun profil."}
+        empty={data ? undefined : "Complete file, columns, interval, and percentile to build profile."}
         plots={[
           {
-            title: "Beban",
+            title: "Load",
             unit: "MW",
             series: [{ key: "load", label: `P${l.profile_percentile ?? ""}`, color: SERIES.blue, values: data?.values ?? [] }],
           },
         ]}
         titleBlock={{
           left: "BESS IP · PLN Indonesia Power × UP2M",
-          middle: "Grafik: Profil beban harian",
-          right: l.source === "upload" ? `Sumber: ${l.upload_name}` : `Sumber: ${l.project_path || "—"}`,
+          middle: "Chart: Daily load profile",
+          right: l.source === "upload" ? `Source: ${l.upload_name}` : `Source: ${l.project_path || "—"}`,
         }}
       />
     </>

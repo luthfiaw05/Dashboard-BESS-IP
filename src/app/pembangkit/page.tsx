@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -13,9 +13,9 @@ import {
   PageHeader,
   Section,
   Segmented,
-  Select,
   SourceBadge,
   SubLabel,
+  TemplatePicker,
 } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { EMPTY_GENERATOR, fmt, type CurvePoint, type GeneratorRow, type Num } from "@/lib/model";
@@ -27,7 +27,6 @@ const cell =
 export default function GeneratorsPage() {
   const { form, update } = useAppState();
   const { data: templates, error } = useTemplates();
-  const [templatePath, setTemplatePath] = useState("");
 
   const setRow = (i: number, patch: Partial<GeneratorRow>) =>
     update((f) => ({ ...f, generators: f.generators.map((g, j) => (j === i ? { ...g, ...patch } : g)) }));
@@ -38,50 +37,36 @@ export default function GeneratorsPage() {
   return (
     <>
       <PageHeader
-        crumb="Pembangkit"
-        title="Pembangkit & biaya"
-        description="Batas operasi setiap unit dan biaya pembangkitannya: C(P) = α·P² + β·P + γ per jam."
-        actions={
-          <>
-            <div className="w-64 max-w-full">
-              <Select
-                ariaLabel="Template pembangkit dari file model"
-                placeholder="Template dari file model…"
-                value={templatePath}
-                options={(templates?.generators ?? []).map((t) => ({ value: t.path, label: t.path }))}
-                onChange={setTemplatePath}
-              />
-            </div>
-            <Button
-              disabled={!templatePath || !templates}
-              onClick={() => {
-                const t = templates?.generators.find((g) => g.path === templatePath);
-                if (t) update((f) => applyGenerators(f, t));
-              }}
-            >
-              Muat template
-            </Button>
-          </>
-        }
+        crumb="Generators"
+        title="Generators & costs"
+        description="Operating limits of each unit and its generation cost: C(P) = α·P² + β·P + γ per hour."
       />
       {error && <Notice tone="error">{error}</Notice>}
 
       <Section
-        title="Parameter pembangkit"
-        description="Ramp kosong = tanpa batas ramp. Min ON/OFF kosong diisi 24 jam oleh model."
+        title="Generator parameters"
+        description="Empty ramp = no ramp limits. Empty Min UP/DOWN filled as 24 hours by model."
         aside={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <SourceBadge path={form.sources.generators} />
+            <TemplatePicker
+              label="Generator template from model files"
+              paths={(templates?.generators ?? []).map((t) => t.path)}
+              onLoad={(path) => {
+                const t = templates?.generators.find((g) => g.path === path);
+                if (t) update((f) => applyGenerators(f, t));
+              }}
+            />
             <Button size="sm" onClick={addUnit}>
               <Plus size={14} aria-hidden />
-              Tambah unit
+              Add unit
             </Button>
           </div>
         }
       />
 
       {form.generators.length === 0 ? (
-        <EmptyState title="Belum ada unit pembangkit">Muat template dari file model di kanan atas, atau tambah unit secara manual.</EmptyState>
+        <EmptyState title="No generator units yet">Load a template from the model files above, or add units manually.</EmptyState>
       ) : (
         <div className="grid gap-6 xl:grid-cols-2">
           {form.generators.map((g, i) => (
@@ -97,13 +82,13 @@ export default function GeneratorsPage() {
       )}
 
       <Card
-        title="Titik biaya marginal"
-        description="Dipakai unit dengan jenis biaya 'Kurva MC'. Model mengubah titik-titik ini menjadi koefisien kuadratik (γ = 0)."
+        title="Marginal cost points"
+        description="Used by units with 'MC Curve' cost type. The model fits these points into quadratic coefficients (γ = 0)."
         aside={
           <div className="flex flex-wrap items-center gap-3">
             <SourceBadge path={form.sources.curves} />
             <Button size="sm" disabled={!templates} onClick={() => templates && update((f) => applyCurves(f, templates))}>
-              Muat dari file model
+              Load from model file
             </Button>
             <Button
               size="sm"
@@ -113,7 +98,7 @@ export default function GeneratorsPage() {
               }
             >
               <Plus size={14} aria-hidden />
-              Tambah titik
+              Add point
             </Button>
           </div>
         }
@@ -124,23 +109,23 @@ export default function GeneratorsPage() {
             <thead className="bg-background-200 text-gray-900">
               <tr>
                 {[
-                  ["Nama unit", "generator_id", ""],
-                  ["Pembebanan", "loading_mw", "MW"],
-                  ["Biaya marginal", "marginal_cost_usd_per_mwh", "$/MWh"],
+                  ["Unit name", "generator_id", ""],
+                  ["Loading", "loading_mw", "MW"],
+                  ["Marginal cost", "marginal_cost_usd_per_mwh", "$/MWh"],
                 ].map(([label, key, unit]) => (
                   <th key={key} className="px-4 py-2 text-left font-medium" title={key}>
                     {label}
                     {unit && <span className="ml-1 font-normal text-gray-700">{unit}</span>}
                   </th>
                 ))}
-                <th aria-label="Hapus" />
+                <th aria-label="Delete" />
               </tr>
             </thead>
             <tbody>
               {form.cost_curves.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-5 py-8 text-center text-copy-13 text-gray-900">
-                    Belum ada titik biaya marginal.
+                    No marginal cost points yet.
                   </td>
                 </tr>
               )}
@@ -165,7 +150,7 @@ export default function GeneratorsPage() {
                     />
                   </td>
                   <td className="w-12 px-2 py-1 text-right">
-                    <IconRemove label="Hapus titik" onClick={() => update((f) => ({ ...f, cost_curves: f.cost_curves.filter((_, j) => j !== i) }))} />
+                    <IconRemove label="Delete point" onClick={() => update((f) => ({ ...f, cost_curves: f.cost_curves.filter((_, j) => j !== i) }))} />
                   </td>
                 </tr>
               ))}
@@ -199,29 +184,29 @@ function GeneratorCard({
     <section className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
       <div className="flex items-center gap-3 border-b border-gray-alpha-400 px-5 py-3">
         <input
-          aria-label="Nama unit"
+          aria-label="Unit name"
           title="id"
-          placeholder="Nama unit"
+          placeholder="Unit name"
           className="h-8 min-w-0 flex-1 rounded-sm bg-transparent px-2 -ml-2 text-heading-16 outline-none placeholder:font-normal placeholder:text-gray-700 hover:bg-gray-100 focus-visible:bg-background-100 focus-visible:shadow-focus"
           value={g.id}
           onChange={(e) => onChange({ id: e.target.value })}
         />
         <label className="flex shrink-0 cursor-pointer items-center gap-2 text-label-13" title="active">
           <input type="checkbox" className="size-4 accent-blue-700" checked={g.active} onChange={(e) => onChange({ active: e.target.checked })} />
-          Aktif
+          Active
         </label>
-        <IconRemove label={`Hapus ${g.id || "unit"}`} onClick={onRemove} />
+        <IconRemove label={`Delete ${g.id || "unit"}`} onClick={onRemove} />
       </div>
       <div className={`grid sm:grid-cols-2 ${off ? "opacity-55" : ""}`}>
         <div className="flex flex-col gap-4 p-5 sm:border-r sm:border-gray-alpha-400">
-          <SubLabel>Teknis</SubLabel>
-          <Field label="Status awal" param="initial_status">
+          <SubLabel>Technical</SubLabel>
+          <Field label="Initial status" param="initial_status">
             <Segmented
               full
-              ariaLabel="Status awal"
+              ariaLabel="Initial status"
               value={g.initial_status}
               options={[
-                { value: "Optimize", label: "Bebas", title: "Dioptimasi model" },
+                { value: "Optimize", label: "Free", title: "Optimized by model" },
                 { value: "On", label: "ON" },
                 { value: "Off", label: "OFF" },
               ]}
@@ -231,22 +216,22 @@ function GeneratorCard({
           {num("Pmax", "p_max_mw", "MW", 0)}
           {num("Pmin", "p_min_pct", "% Pmax", 0)}
           <div className="grid grid-cols-2 gap-3">
-            {num("Ramp naik", "ramp_up_mw_per_min", "MW/m", 0)}
-            {num("Ramp turun", "ramp_down_mw_per_min", "MW/m", 0)}
-            {num("Min ON", "min_up_time_hours", "jam", 0)}
-            {num("Min OFF", "min_down_time_hours", "jam", 0)}
+            {num("Ramp up", "ramp_up_mw_per_min", "MW/m", 0)}
+            {num("Ramp down", "ramp_down_mw_per_min", "MW/m", 0)}
+            {num("Min UP", "min_up_time_hours", "hours", 0)}
+            {num("Min DOWN", "min_down_time_hours", "hours", 0)}
           </div>
         </div>
         <div className="flex flex-col gap-4 border-t border-gray-alpha-400 p-5 sm:border-t-0">
-          <SubLabel>Komersial</SubLabel>
-          <Field label="Jenis biaya" param="cost_type">
+          <SubLabel>Commercial</SubLabel>
+          <Field label="Cost type" param="cost_type">
             <Segmented
               full
-              ariaLabel="Jenis biaya"
+              ariaLabel="Cost type"
               value={g.cost_type}
               options={[
-                { value: "quadratic", label: "Kuadratik", title: "Isi α, β, γ manual" },
-                { value: "piecewise", label: "Kurva MC", title: "Dihitung dari titik biaya marginal" },
+                { value: "quadratic", label: "Quadratic", title: "Manual α, β, γ" },
+                { value: "piecewise", label: "MC Curve", title: "Fitted from marginal cost points" },
               ]}
               onChange={(v) => onChange({ cost_type: v })}
             />
@@ -255,20 +240,20 @@ function GeneratorCard({
             <FittedCoefficients id={g.id.trim()} points={points} />
           ) : (
             <>
-              <Field label="α · kuadratik" unit="$/MW²h" param="alpha_cost_per_mw2h">
+              <Field label="α · quadratic" unit="$/MW²h" param="alpha_cost_per_mw2h">
                 <NumInput value={g.alpha_cost_per_mw2h} min={0} disabled={!g.cost_type} onChange={(v) => onChange({ alpha_cost_per_mw2h: v })} />
               </Field>
               <Field label="β · linear" unit="$/MWh" param="beta_cost_per_mwh">
                 <NumInput value={g.beta_cost_per_mwh} disabled={!g.cost_type} onChange={(v) => onChange({ beta_cost_per_mwh: v })} />
               </Field>
-              <Field label="γ · tetap saat ON" unit="$/h" param="gamma_cost_per_h">
+              <Field label="γ · no-load cost" unit="$/h" param="gamma_cost_per_h">
                 <NumInput value={g.gamma_cost_per_h} disabled={!g.cost_type} onChange={(v) => onChange({ gamma_cost_per_h: v })} />
               </Field>
             </>
           )}
           <div className="grid grid-cols-2 gap-3">
-            {num("CF min", "capacity_factor_min_pct", "%", 0)}
-            {num("CF maks", "capacity_factor_max_pct", "%", 0)}
+            {num("Min CF", "capacity_factor_min_pct", "%", 0)}
+            {num("Max CF", "capacity_factor_max_pct", "%", 0)}
           </div>
         </div>
       </div>
@@ -331,9 +316,9 @@ function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }
   const current = state.key === key;
   const fit = current ? state.fit : null;
   const rows = [
-    ["α · kuadratik", "$/MW²h", "alpha"],
+    ["α · quadratic", "$/MW²h", "alpha"],
     ["β · linear", "$/MWh", "beta"],
-    ["γ · tetap saat ON", "$/h", "gamma"],
+    ["γ · no-load cost", "$/h", "gamma"],
   ] as const;
   return (
     <>
@@ -346,12 +331,12 @@ function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }
       ))}
       <p className="-mt-1 text-label-12 text-gray-900">
         {own.length === 0
-          ? `Belum ada titik biaya marginal untuk ${id || "unit ini"}.`
+          ? `No marginal cost points yet for ${id || "this unit"}.`
           : current && state.error
             ? state.error
             : fit && fit.alpha < 0
-              ? `α negatif (${fmt(fit.alpha)}) membutuhkan optimizer non-konveks Gurobi.`
-              : `Dihitung model dari ${own.length} titik biaya marginal.`}
+              ? `Negative α (${fmt(fit.alpha)}) requires Gurobi non-convex optimizer.`
+              : `Fitted by model from ${own.length} marginal cost points.`}
       </p>
     </>
   );

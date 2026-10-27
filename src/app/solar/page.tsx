@@ -19,67 +19,67 @@ export default function SolarPage() {
       <PageHeader
         crumb="Solar PV"
         title="Solar PV"
-        description="Opsional. Output PV = kapasitas terpasang × ketersediaan (0–1) dari kolom di file beban."
+        description="Optional. PV output = installed capacity × availability factor (0–1) from column in load file."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Aturan dispatch" bodyClassName="py-1">
+        <Card title="Dispatch rules" bodyClassName="py-1">
           <ToggleRow
-            label="Sertakan Solar PV dalam run"
+            label="Include Solar PV in run"
             param="solar_pv.enabled"
-            help="PV ikut melayani beban bersama pembangkit dan BESS."
+            help="PV serves load alongside conventional generators and BESS."
             checked={s.enabled}
             onChange={(v) => set({ enabled: v })}
           />
           <ToggleRow
-            label="Izinkan curtailment PV"
+            label="Allow PV curtailment"
             param="solar_pv.allow_curtailment"
-            help="Jika tidak dicentang, seluruh output PV yang tersedia wajib terserap."
+            help="If unchecked, all available PV output must be dispatched (must-take)."
             checked={s.allow_curtailment}
             disabled={off}
             onChange={(v) => set({ allow_curtailment: v })}
           />
         </Card>
 
-        <Card title="Unit PV" description="Kapasitas dan biaya energi PV.">
+        <Card title="PV unit" description="Installed capacity and energy cost.">
           <div className={`grid gap-4 sm:grid-cols-2 ${off ? "opacity-55" : ""}`}>
             <div className="sm:col-span-2">
-              <Field label="Nama unit PV" param="solar_pv.id">
+              <Field label="PV unit name" param="solar_pv.id">
                 <TextInput value={s.id} disabled={off} onChange={(v) => set({ id: v })} />
               </Field>
             </div>
-            <Field label="Kapasitas terpasang" param="solar_pv.p_nom_mw" unit="MW">
+            <Field label="Installed capacity" param="solar_pv.p_nom_mw" unit="MW">
               <NumInput value={s.p_nom_mw} min={0} disabled={off} onChange={(v) => set({ p_nom_mw: v })} />
             </Field>
-            <Field label="Biaya marginal" param="solar_pv.marginal_cost_usd_per_mwh" unit="$/MWh">
+            <Field label="Marginal cost" param="solar_pv.marginal_cost_usd_per_mwh" unit="$/MWh">
               <NumInput value={s.marginal_cost_usd_per_mwh} min={0} disabled={off} onChange={(v) => set({ marginal_cost_usd_per_mwh: v })} />
             </Field>
           </div>
         </Card>
 
         <Card
-          title="Profil ketersediaan"
-          description="Kolom bernilai 0–1 di file beban yang sama: 0 = tidak ada output, 1 = kapasitas penuh."
+          title="Availability profile"
+          description="Column with values 0–1 in the load file: 0 = zero output, 1 = full nameplate capacity."
           className="lg:col-span-2"
         >
           <div className="flex flex-col gap-4">
             {!file.info && (
               <Notice>
-                <NeedsInput text="Kolom muncul setelah file beban dipilih." href="/data" cta="Pilih file beban" />
+                <NeedsInput text="Columns will appear once a load file is selected." href="/data" cta="Select load file" />
               </Notice>
             )}
             <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${off ? "opacity-55" : ""}`}>
-              <Field label="Kolom ketersediaan (p.u.)" param="solar_pv.availability_column">
+              <Field label="Availability column (p.u.)" param="solar_pv.availability_column">
                 <Select
                   value={s.availability_column}
                   options={columns}
                   disabled={off || !columns.length}
-                  placeholder={columns.length ? "Pilih…" : "Pilih file dulu"}
+                  placeholder={columns.length ? "Select…" : "Select file first"}
                   onChange={(v) => set({ availability_column: v })}
                 />
               </Field>
               {statistical && (
-                <Field label="Persentil PV" param="solar_pv.profile_percentile" unit="P%">
+                <Field label="PV percentile" param="solar_pv.profile_percentile" unit="P%">
                   <NumInput value={s.profile_percentile} min={0} max={100} disabled={off} onChange={(v) => set({ profile_percentile: v })} />
                 </Field>
               )}

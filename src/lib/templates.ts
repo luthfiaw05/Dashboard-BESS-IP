@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText, type Templates } from "@/lib/api";
-import { EMPTY_GENERATOR, type CurvePoint, type Form, type GeneratorRow, type Num } from "@/lib/model";
+import { EMPTY_FORM, EMPTY_GENERATOR, type CurvePoint, type Form, type GeneratorRow, type Num } from "@/lib/model";
 
 let cache: Promise<Templates> | null = null;
 
@@ -60,6 +60,39 @@ export function applySettings(form: Form, t: Templates): Form {
       ramp_mw_per_min: num(model.paired_ramp_up_mw_per_min ?? model.paired_ramp_down_mw_per_min),
     },
     sources: { ...form.sources, settings: t.settings.path },
+  };
+}
+
+// Undo applySettings: the same fields go back to empty.
+export function clearSettings(form: Form): Form {
+  const e = EMPTY_FORM;
+  return {
+    ...form,
+    load: {
+      ...form.load,
+      source: e.load.source,
+      project_path: e.load.project_path,
+      delimiter: e.load.delimiter,
+      timestamp_column: e.load.timestamp_column,
+      load_column: e.load.load_column,
+      interval_minutes: e.load.interval_minutes,
+      start: e.load.start,
+      duration_hours: e.load.duration_hours,
+    },
+    solver: {
+      ...form.solver,
+      solver: e.solver.solver,
+      load_shedding_penalty_per_mwh: e.solver.load_shedding_penalty_per_mwh,
+      time_limit_seconds: e.solver.time_limit_seconds,
+      mip_gap: e.solver.mip_gap,
+    },
+    pair: {
+      ...form.pair,
+      tml_enabled: e.pair.tml_enabled,
+      ramp_enabled: e.pair.ramp_enabled,
+      ramp_mw_per_min: e.pair.ramp_mw_per_min,
+    },
+    sources: { ...form.sources, settings: undefined },
   };
 }
 

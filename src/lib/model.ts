@@ -8,9 +8,9 @@
 export type Num = number | null;
 
 export const OPTIMIZATION_MODES = [
-  { value: "full_horizon_bess_sizing", label: "Horizon penuh · optimasi kapasitas BESS" },
-  { value: "rolling_horizon_fixed_bess", label: "Rolling horizon · kapasitas BESS tetap" },
-  { value: "full_horizon_no_bess_mip_start", label: "Horizon penuh · warm start tanpa BESS dulu" },
+  { value: "full_horizon_bess_sizing", label: "Full horizon · optimize BESS size" },
+  { value: "rolling_horizon_fixed_bess", label: "Rolling horizon · fixed BESS size" },
+  { value: "full_horizon_no_bess_mip_start", label: "Full horizon · no-BESS warm start first" },
 ] as const;
 export type OptimizationMode = (typeof OPTIMIZATION_MODES)[number]["value"];
 

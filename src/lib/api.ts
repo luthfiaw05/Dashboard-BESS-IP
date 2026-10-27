@@ -9,9 +9,10 @@ export class ApiError extends Error {
   }
 }
 
-export const OFFLINE_MESSAGE = "Backend model belum berjalan. Jalankan 04_Dashboard/backend/start.ps1.";
+export const OFFLINE_MESSAGE = "The model cannot be reached. Start its backend on the model computer.";
 
-// Errors worth showing inline; the offline case is shown once by BackendBanner.
+// Errors worth showing inline. An offline backend is not shown on every page;
+// it only surfaces when a run is started (see startRun in app-state).
 export const errorText = (e: unknown) => (e instanceof ApiError ? (e.offline ? null : e.message) : String(e));
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -63,6 +64,9 @@ export type RunState = {
   phase: string;
   messages: string[];
   error: string | null;
+  // Set by the backend after a finished run is copied to Supabase.
+  cloud_status?: "saved" | "failed" | "skipped" | null;
+  cloud_error?: string | null;
   elapsed_seconds: number | null;
   solver_log: string;
 };
@@ -117,4 +121,5 @@ export const api = {
   runs: () => call<RunListItem[]>("/api/runs"),
   run: (id: string) => call<RunState>(`/api/runs/${encodeURIComponent(id)}`),
   results: (id: string) => call<RunResults>(`/api/runs/${encodeURIComponent(id)}/results`),
+  saveToCloud: (id: string) => post<{ run_id: string; saved: boolean }>(`/api/runs/${encodeURIComponent(id)}/cloud`, {}),
 };

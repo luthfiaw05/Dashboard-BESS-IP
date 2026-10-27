@@ -10,7 +10,7 @@ let client: SupabaseClient | null = null;
 
 // Browser client with the publishable key only; access is limited by RLS (supabase/schema.sql).
 export function supabase(): SupabaseClient {
-  if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY belum diisi di .env.local.");
+  if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY are not set (.env.local, or the Vercel environment variables).");
   client ??= createBrowserClient(url, key);
   return client;
 }

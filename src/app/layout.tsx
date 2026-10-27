@@ -10,8 +10,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Dashboard BESS IP",
-  description: "Simulasi dan optimasi sizing BESS – PLN Indonesia Power × UP2M DTE FT UI",
+  title: "BESS IP Dashboard",
+  description: "Simulation and optimization of BESS sizing – PLN Indonesia Power × UP2M DTE FT UI",
   icons: {
     icon: [
       { url: "/LOGO/PLN.svg", type: "image/svg+xml" },
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
         <AppStateProvider>
           <AppShell>{children}</AppShell>

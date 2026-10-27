@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, type RunState } from "@/lib/api";
-import { cloud, saveRunToCloud } from "@/lib/cloud";
+import { api, type RunState } from "@/lib/api";
+import { cloud, hasLocalBackend, type RunRequest } from "@/lib/cloud";
 import { EMPTY_FORM, toPayload, type Form } from "@/lib/model";
 
 const STORAGE_KEY = "bess-dashboard-form-v1";
@@ -16,10 +16,9 @@ type Ctx = {
   startRun: () => Promise<void>;
   selectedRunId: string | null;
   setSelectedRunId: (id: string | null) => void;
-  cloudSave: CloudSave | null;
+  // A run requested through the Supabase queue (dashboard not on the model computer).
+  queuedRun: RunRequest | null;
 };
-
-export type CloudSave = { runId: string; status: "saving" | "saved" | "failed"; error?: string };
 
 const AppState = createContext<Ctx | null>(null);
 
@@ -28,7 +27,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [activeRun, setActiveRun] = useState<RunState | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const [cloudSave, setCloudSave] = useState<CloudSave | null>(null);
+  const [queuedRun, setQueuedRun] = useState<RunRequest | null>(null);
   const loaded = useRef(false);
 
   // Restore the viewer's own entries (never sample data) once hydration is done,
@@ -58,26 +57,36 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       try {
         const next = await api.run(id);
         setActiveRun(next);
-        if (next.status === "done") {
-          setSelectedRunId(id);
-          if (cloud.configured) {
-            setCloudSave({ runId: id, status: "saving" });
-            saveRunToCloud(id)
-              .then(() => setCloudSave({ runId: id, status: "saved" }))
-              .catch((e) => setCloudSave({ runId: id, status: "failed", error: e instanceof Error ? e.message : String(e) }));
-          }
-        }
+        if (next.status === "done") setSelectedRunId(id);
       } catch {}
     }, 1500);
     return () => clearInterval(timer);
   }, [activeRun?.status, activeRun?.run_id]);
 
+  // Poll a queued request until the model computer has finished it.
+  const queuedId = queuedRun?.id;
+  const queuedOpen = queuedRun?.status === "queued" || queuedRun?.status === "running";
+  useEffect(() => {
+    if (queuedId === undefined || !queuedOpen) return;
+    const id = queuedId;
+    const timer = setInterval(async () => {
+      try {
+        const next = await cloud.request(id);
+        if (!next) return;
+        setQueuedRun(next);
+        if (next.status === "done" && next.run_id) setSelectedRunId(next.run_id);
+      } catch {}
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [queuedId, queuedOpen]);
+
   const startRun = useCallback(async () => {
     setRunError(null);
     try {
-      setActiveRun(await api.startRun(toPayload(form)));
+      if (hasLocalBackend()) setActiveRun(await api.startRun(toPayload(form)));
+      else setQueuedRun(await cloud.enqueue(toPayload(form)));
     } catch (e) {
-      setRunError(e instanceof ApiError ? e.message : String(e));
+      setRunError(e instanceof Error ? e.message : String(e));
     }
   }, [form]);
 
@@ -91,9 +100,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       startRun,
       selectedRunId,
       setSelectedRunId,
-      cloudSave,
+      queuedRun,
     }),
-    [form, activeRun, runError, startRun, selectedRunId, cloudSave],
+    [form, activeRun, runError, startRun, selectedRunId, queuedRun],
   );
 
   return <AppState.Provider value={value}>{children}</AppState.Provider>;

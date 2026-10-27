@@ -1,10 +1,10 @@
 "use client";
 
-// Finished runs are copied to Supabase (table bess_runs) so they can be reopened
-// without the backend or another solve.
+// The backend copies every finished run to Supabase (table bess_runs) and removes
+// its local files; the dashboard reads saved runs from here.
 
 import { useEffect, useState } from "react";
-import { ApiError, api, type RunListItem, type RunResults } from "@/lib/api";
+import { ApiError, api, type RunResults } from "@/lib/api";
 import { supabase, supabaseConfigured } from "@/lib/supabase/client";
 
 const TABLE = "bess_runs";
@@ -28,50 +28,57 @@ export const cloud = {
 
   async list(): Promise<CloudRun[]> {
     const { data, error } = await supabase().from(TABLE).select(LIST_COLUMNS).order("saved_at", { ascending: false }).limit(200);
-    if (error) throw fail("daftar run", error.message);
+    if (error) throw fail("run list", error.message);
     return (data ?? []) as CloudRun[];
   },
 
   async results(runId: string): Promise<RunResults | null> {
     const { data, error } = await supabase().from(TABLE).select("results").eq("run_id", runId).maybeSingle();
-    if (error) throw fail("hasil run", error.message);
+    if (error) throw fail("run results", error.message);
     return (data?.results as RunResults | undefined) ?? null;
   },
 
-  // Saved runs are immutable: a run_id that already exists is left as it is.
-  async save(meta: RunListItem, results: RunResults): Promise<void> {
-    const params = results.base.run_parameters as { solver?: string };
-    const { error } = await supabase()
-      .from(TABLE)
-      .upsert(
-        {
-          run_id: meta.run_id,
-          run_created_at: meta.created_at,
-          optimization_mode: meta.optimization_mode,
-          solver: params.solver ?? null,
-          termination_condition: meta.termination_condition,
-          load_source: meta.load_source,
-          summary: results.base.summary,
-          results,
-        },
-        { onConflict: "run_id", ignoreDuplicates: true },
-      );
-    if (error) throw fail("simpan run", error.message);
+  // Run queue: the model computer claims queued requests (backend/queue_worker.py).
+  async enqueue(payload: unknown): Promise<RunRequest> {
+    const { data, error } = await supabase().from(QUEUE).insert({ payload }).select(REQUEST_COLUMNS).single();
+    if (error) throw fail("queue run", error.message);
+    return data as RunRequest;
+  },
+
+  async request(id: number): Promise<RunRequest | null> {
+    const { data, error } = await supabase().from(QUEUE).select(REQUEST_COLUMNS).eq("id", id).maybeSingle();
+    if (error) throw fail("run request", error.message);
+    return (data as RunRequest | null) ?? null;
   },
 };
 
-// Copy one finished local run (from the backend's runs/ folder) to Supabase.
+const QUEUE = "bess_run_requests";
+const REQUEST_COLUMNS = "id, created_at, status, run_id, message, claimed_by, updated_at";
+
+export type RunRequest = {
+  id: number;
+  created_at: string;
+  status: "queued" | "running" | "done" | "failed";
+  run_id: string | null;
+  message: string | null;
+  claimed_by: string | null;
+  updated_at: string;
+};
+
+// The model backend is reachable only from the computer that runs it; elsewhere
+// (e.g. Vercel) runs go through the Supabase queue.
+export const hasLocalBackend = () =>
+  typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+// Retry for a finished run whose automatic save failed; the backend saves it and removes the local copy.
 export async function saveRunToCloud(runId: string) {
-  const [results, runs] = await Promise.all([api.results(runId), api.runs()]);
-  const meta = runs.find((r) => r.run_id === runId);
-  if (!meta) throw new Error(`Run ${runId} tidak ditemukan di backend.`);
-  await cloud.save(meta, results);
+  await api.saveToCloud(runId);
 }
 
 // Results from the local backend, or from Supabase when the run is not available locally.
-export async function loadResults(runId: string): Promise<{ data: RunResults; source: "lokal" | "cloud" }> {
+export async function loadResults(runId: string): Promise<{ data: RunResults; source: "local" | "cloud" }> {
   try {
-    return { data: await api.results(runId), source: "lokal" };
+    return { data: await api.results(runId), source: "local" };
   } catch (e) {
     if (!cloud.configured) throw e;
     const data = await cloud.results(runId);

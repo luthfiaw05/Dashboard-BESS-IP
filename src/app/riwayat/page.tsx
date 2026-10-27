@@ -9,9 +9,9 @@ import { cloud, saveRunToCloud, useRunList } from "@/lib/cloud";
 import { OPTIMIZATION_MODES } from "@/lib/model";
 
 export default function HistoryPage() {
-  const { setSelectedRunId, activeRun, cloudSave } = useAppState();
+  const { setSelectedRunId, activeRun } = useAppState();
   const router = useRouter();
-  const { entries, localError, cloudError, refresh } = useRunList(`${activeRun?.status}-${cloudSave?.status}`);
+  const { entries, localError, cloudError, refresh } = useRunList(`${activeRun?.status}-${activeRun?.cloud_status}`);
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -31,12 +31,13 @@ export default function HistoryPage() {
   return (
     <>
       <PageHeader
-        crumb="Riwayat"
-        run={false}
-        title="Riwayat run"
-        description="Run lokal tersimpan di 04_Dashboard/runs. Run yang sudah disimpan ke Supabase bisa dibuka lagi tanpa backend dan tanpa solve ulang."
+        crumb="History"
+        title="Run history"
+        description="Runs are stored in Supabase and open again without the model backend or another solve. A run marked Local only is not saved yet; save it to the cloud."
       />
-      {!cloud.configured && <Notice tone="warning">Supabase belum dikonfigurasi (.env.local).</Notice>}
+      {!cloud.configured && (
+        <Notice tone="warning">Supabase is not configured (.env.local, or the Vercel environment variables).</Notice>
+      )}
       {localError && <Notice tone="error">{localError}</Notice>}
       {cloudError && <Notice tone="error">{cloudError}</Notice>}
       {saveError && <Notice tone="error">{saveError}</Notice>}
@@ -45,7 +46,7 @@ export default function HistoryPage() {
           <table className="w-full min-w-[820px] text-label-13">
             <thead className="bg-background-200 text-gray-900">
               <tr>
-                {["Run", "Dibuat", "Sumber beban", "Mode optimasi", "Hasil solver", "Status", "Tersimpan", ""].map((h) => (
+                {["Run", "Created", "Load source", "Optimization mode", "Solver outcome", "Status", "Stored", ""].map((h) => (
                   <th key={h} className="px-4 py-2 text-left font-medium">
                     {h}
                   </th>
@@ -56,7 +57,7 @@ export default function HistoryPage() {
               {entries?.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-copy-13 text-gray-900">
-                    Belum ada run.
+                    No runs yet.
                   </td>
                 </tr>
               )}
@@ -75,14 +76,14 @@ export default function HistoryPage() {
                         className={`size-2 rounded-full ${r.status === "failed" ? "bg-red-700" : r.status === "running" ? "bg-blue-700" : "bg-green-700"}`}
                         aria-hidden
                       />
-                      {{ done: "Selesai", failed: "Gagal", running: "Berjalan" }[r.status] ?? r.status}
+                      {{ done: "Done", failed: "Failed", running: "Running" }[r.status] ?? r.status}
                     </span>
                   </td>
                   <td className="px-4 py-2">
                     <span className="inline-flex items-center gap-2 text-gray-900">
                       {r.local && (
-                        <span title="Folder runs lokal" className="inline-flex items-center gap-1">
-                          <HardDrive size={13} aria-hidden /> Lokal
+                        <span title="Local work folder on the model computer" className="inline-flex items-center gap-1">
+                          <HardDrive size={13} aria-hidden /> Local
                         </span>
                       )}
                       {r.cloud && (
@@ -95,7 +96,7 @@ export default function HistoryPage() {
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     {r.status === "done" && r.local && !r.cloud && cloud.configured && (
                       <Button size="sm" variant="tertiary" disabled={saving !== null} onClick={() => save(r.run_id)}>
-                        {saving === r.run_id ? "Menyimpan…" : "Simpan ke cloud"}
+                        {saving === r.run_id ? "Saving…" : "Save to cloud"}
                       </Button>
                     )}
                     {r.status === "done" && (
@@ -107,7 +108,7 @@ export default function HistoryPage() {
                           router.push("/");
                         }}
                       >
-                        Lihat hasil
+                        View results
                       </Button>
                     )}
                   </td>

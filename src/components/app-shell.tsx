@@ -2,7 +2,6 @@
 
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
-import { BackendBanner } from "@/components/backend-banner";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -17,7 +16,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <main className="min-w-0 flex-1 transition-[padding,margin] duration-300 ease-in-out">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
-          <BackendBanner />
           {children}
         </div>
       </main>

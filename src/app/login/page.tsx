@@ -32,7 +32,7 @@ export default function LoginPage() {
       router.refresh();
     } else {
       setIsLoading(false);
-      setError("Username atau password salah. Silakan coba lagi.");
+      setError("Invalid username or password. Please try again.");
     }
   };
 
@@ -70,7 +70,7 @@ export default function LoginPage() {
             <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#5569F2] shadow-sm">
               <Lock className="h-5 w-5" strokeWidth={2.2} />
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Masuk</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Sign In</h1>
           </div>
 
           {/* Login Form */}
@@ -110,7 +110,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-[#94A3B8] hover:text-[#475569] transition-colors"
-                  aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -129,13 +129,13 @@ export default function LoginPage() {
               disabled={isLoading}
               className="mt-1 w-full rounded-lg bg-[#5B6EF5] py-2.5 px-4 text-center text-sm font-medium text-white shadow-sm transition-all hover:bg-[#4B5EE5] active:bg-[#3D4FD6] disabled:opacity-70 cursor-pointer"
             >
-              {isLoading ? "Memproses..." : "Masuk"}
+              {isLoading ? "Signing in..." : "Sign In"}
             </button>
           </form>
 
           {/* Quick Demo Credentials Reminder */}
           <div className="mt-5 rounded-lg bg-slate-50 border border-slate-100 py-2 px-3 text-center text-xs text-slate-500">
-            Kredensial demo: <span className="font-semibold text-slate-700">admin</span> / <span className="font-semibold text-slate-700">admin123</span>
+            Demo credentials: <span className="font-semibold text-slate-700">admin</span> / <span className="font-semibold text-slate-700">admin123</span>
           </div>
         </div>
       </div>

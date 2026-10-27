@@ -10,12 +10,12 @@ import { loadResults, useRunList } from "@/lib/cloud";
 import { fmtOrDash } from "@/lib/model";
 
 export default function ResultsPage() {
-  const { selectedRunId, setSelectedRunId, activeRun, cloudSave } = useAppState();
-  const { entries, localError, cloudError } = useRunList(`${activeRun?.status}-${cloudSave?.status}`);
+  const { selectedRunId, setSelectedRunId, activeRun } = useAppState();
+  const { entries, localError, cloudError } = useRunList(`${activeRun?.status}-${activeRun?.cloud_status}`);
   const [results, setResults] = useState<{
     id: string;
     data: RunResults | null;
-    source: "lokal" | "cloud" | null;
+    source: "local" | "cloud" | null;
     error: string | null;
   } | null>(null);
 
@@ -41,44 +41,42 @@ export default function ResultsPage() {
   return (
     <>
       <PageHeader
-        crumb="Hasil"
-        run={false}
-        title="Hasil run"
-        description="Semua angka di halaman ini dibaca dari file output run model (summary.csv, dispatch.csv). Sebelum ada run, nilai ditampilkan sebagai —."
-        actions={
-          doneRuns.length > 0 && (
+        crumb="Results"
+        title="Run results"
+        description="Every number on this page comes from the model's run output (summary.csv, dispatch.csv). Before a run, values show as —."
+      />
+      {listError && <Notice tone="error">{listError}</Notice>}
+      {current?.error && <Notice tone="error">{current.error}</Notice>}
+      <Section
+        title="Summary"
+        description={
+          current?.source ? `Read from ${current.source === "cloud" ? "Supabase" : "the local work folder"}.` : undefined
+        }
+        aside={
+          doneRuns.length > 0 ? (
             <div className="w-72 max-w-full">
               <Select
-                ariaLabel="Pilih run"
+                ariaLabel="Select run"
                 value={runId ?? ""}
                 options={doneRuns.map((r) => ({ value: r.run_id, label: `${r.run_id}${r.local ? "" : " · cloud"}` }))}
                 onChange={(v) => setSelectedRunId(v)}
               />
             </div>
+          ) : (
+            <span className="text-label-13 text-gray-900">No finished runs yet</span>
           )
         }
       />
-      {listError && <Notice tone="error">{listError}</Notice>}
-      {current?.error && <Notice tone="error">{current.error}</Notice>}
-      <Section
-        title="Ringkasan"
-        aside={
-          <span className="text-label-13 text-gray-900">
-            Run aktif: {runId ? <code className="text-blue-900">{runId}</code> : "—"}
-            {current?.source && <> · dibaca dari {current.source === "cloud" ? "Supabase" : "folder runs lokal"}</>}
-          </span>
-        }
-      />
-      <section aria-label="Ringkasan" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Daya BESS optimal" value={fmtOrDash(s.bess_power_capacity_opt_mw)} unit="MW" note="bess_power_capacity_opt_mw" />
-        <Stat label="Energi BESS optimal" value={fmtOrDash(s.bess_energy_capacity_opt_mwh)} unit="MWh" note="bess_energy_capacity_opt_mwh" />
+      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Optimal BESS power" value={fmtOrDash(s.bess_power_capacity_opt_mw)} unit="MW" note="bess_power_capacity_opt_mw" />
+        <Stat label="Optimal BESS energy" value={fmtOrDash(s.bess_energy_capacity_opt_mwh)} unit="MWh" note="bess_energy_capacity_opt_mwh" />
         <Stat
-          label="Biaya total sistem"
+          label="Total system cost"
           value={fmtOrDash(s.total_cost_including_gamma_per_modeled_year)}
-          unit="USD/th"
-          note="Termasuk γ, per tahun model"
+          unit="USD/yr"
+          note="Including γ, per modeled year"
         />
-        <Stat label="Beban tak terlayani" value={fmtOrDash(s.load_shedding_energy_mwh)} unit="MWh" note="load_shedding_energy_mwh" />
+        <Stat label="Unserved load" value={fmtOrDash(s.load_shedding_energy_mwh)} unit="MWh" note="load_shedding_energy_mwh" />
       </section>
 
       {base ? (
@@ -89,14 +87,14 @@ export default function ResultsPage() {
         </>
       ) : (
         <EmptyState
-          title="Dispatch & tabel hasil"
+          title="Dispatch & result tables"
           action={
             <Link href="/solver" className="inline-flex h-8 items-center rounded-sm bg-background-100 px-3 text-button-14 shadow-border hover:bg-gray-100">
-              Ke halaman Jalankan model
+              Go to Run model
             </Link>
           }
         >
-          Grafik daya aktif per unit, net BESS, SOC, dan tabel input/output/biaya tampil di sini setelah run model selesai.
+          Active power per unit, net BESS, SOC, and the input/output/cost tables appear here once a model run has finished.
         </EmptyState>
       )}
     </>
@@ -156,7 +154,7 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
         xLabel="t"
         xUnit="h"
         plotHeight={300}
-        empty={view ? undefined : "Belum ada hasil run."}
+        empty={view ? undefined : "No run results yet."}
         plots={[
           {
             title: "Active power",
@@ -177,7 +175,7 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
         titleBlock={{
           left: "BESS IP · PLN Indonesia Power × UP2M",
           middle: `Grafik: Dispatch · ${runId ?? "—"}`,
-          right: "Sumber: dispatch.csv",
+          right: "Source: dispatch.csv",
         }}
       />
     </div>
@@ -187,7 +185,7 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
 function ResultTable({ table }: { table: ResultSet["table"] }) {
   const groups = ["Run", "Input", "Output", "Cost"].map((c) => ({ c, rows: table.filter((r) => r.Category === c) }));
   return (
-    <Card title="Optimization results" description="build_user_friendly_result_table() dari model" bodyClassName="p-0">
+    <Card title="Optimization results" description="build_user_friendly_result_table() from the model" bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-label-13">
           <tbody>
@@ -240,7 +238,7 @@ function SensitivityTable({ data }: { data: RunResults }) {
     })),
   );
   return (
-    <Card title="Sensitivity results" description="summary.csv per skenario (sensitivity_runs/)" bodyClassName="p-0">
+    <Card title="Sensitivity results" description="summary.csv per scenario (sensitivity_runs/)" bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-label-13">
           <thead className="bg-background-200 text-gray-900">

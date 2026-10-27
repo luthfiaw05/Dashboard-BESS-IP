@@ -210,3 +210,19 @@ body,
   background: #1d4ed8;
 }
 
+/* Page title bar (PageHeader): frozen at the top on desktop, aligned with the
+   content column. The negative top margin cancels the page's top padding so the
+   bar covers content scrolling under it. On mobile the nav bar is already sticky. */
+.page-header {
+  margin-top: -2rem;
+  padding-top: 2rem;
+  background: var(--color-background-100);
+}
+@media (min-width: 64rem) {
+  .page-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+}
+

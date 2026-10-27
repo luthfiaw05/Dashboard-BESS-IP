@@ -145,7 +145,7 @@ export function PfChart({
           ref={wrapRef}
           className="relative px-1 pt-3 outline-none"
           tabIndex={0}
-          aria-label={`${title}. Gunakan panah kiri/kanan untuk membaca nilai.`}
+          aria-label={`${title}. Use the left/right arrow keys to read values.`}
           onPointerMove={(e) => setHover(indexAt(e.clientX))}
           onPointerLeave={() => setHover(null)}
           onFocus={() => setHover((h) => h ?? x.length - 1)}

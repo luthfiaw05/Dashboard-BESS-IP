@@ -1,57 +1,93 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Loader2, Play } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { ArrowRight, Loader2, Play } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { DefaultsMenu } from "@/components/defaults-menu";
 import type { Num } from "@/lib/model";
 
-export function PageHeader({
-  crumb,
-  title,
-  description,
-  actions,
-  run = true,
-}: {
-  crumb: string;
-  title: string;
-  description: string;
-  actions?: React.ReactNode;
-  run?: boolean;
-}) {
+export function PageHeader({ crumb, title, description }: { crumb: string; title: string; description: string }) {
+  // .page-header (globals.css) freezes this bar at the top on desktop. It is the
+  // same on every page: text on the left, default settings and the model button
+  // on the right. Page-specific controls belong in the page body.
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-alpha-400 pb-6">
-      <div className="min-w-0">
+    <header className="page-header flex flex-col gap-4 border-b border-gray-alpha-400 pb-6 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0 lg:flex-1">
         <p className="text-label-13 text-gray-900">PLN Indonesia Power / BESS / {crumb}</p>
         <h1 className="mt-1.5 text-[28px] leading-9 font-semibold tracking-tight">{title}</h1>
         <p className="mt-1.5 max-w-2xl text-copy-14 text-gray-900">{description}</p>
       </div>
-      {(actions || run) && (
-        <div className="flex flex-wrap items-center gap-3">
-          {actions}
-          {run && <RunButton />}
-        </div>
-      )}
+      <div className="flex shrink-0 items-center gap-3">
+        <DefaultsMenu />
+        <ModelButton />
+      </div>
     </header>
   );
 }
 
+// "Set model →" opens the Run model page; on that page the same spot runs the model.
+function ModelButton() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/solver")) return <RunButton />;
+  return (
+    <Link
+      href="/solver"
+      className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-sm bg-gray-1000 px-4 text-button-14 text-background-100 transition-colors duration-150 hover:bg-gray-1000/85"
+    >
+      Set model
+      <ArrowRight size={15} aria-hidden />
+    </Link>
+  );
+}
+
 export function RunButton() {
-  const { activeRun, startRun } = useAppState();
+  const { activeRun, queuedRun, startRun } = useAppState();
   const router = useRouter();
-  const running = activeRun?.status === "running";
+  const queued = queuedRun?.status === "queued";
+  const running = activeRun?.status === "running" || queuedRun?.status === "running";
   return (
     <Button
       variant="primary"
-      disabled={running}
+      disabled={running || queued}
       onClick={async () => {
         await startRun();
         router.push("/solver#status");
       }}
     >
-      {running ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-      {running ? "Model berjalan…" : "Jalankan model"}
+      {running || queued ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
+      {running ? "Model running…" : queued ? "Queued…" : "Run model"}
     </Button>
+  );
+}
+
+// Pick one of the model's template files and load it into the form.
+export function TemplatePicker({
+  label,
+  paths,
+  onLoad,
+}: {
+  label: string;
+  paths: string[];
+  onLoad: (path: string) => void;
+}) {
+  const [path, setPath] = useState("");
+  return (
+    <div className="flex items-center gap-2">
+      <div className="w-60 max-w-full">
+        <Select
+          ariaLabel={label}
+          placeholder={paths.length ? "Template from model file…" : "No templates available"}
+          value={path}
+          options={paths.map((p) => ({ value: p, label: p }))}
+          onChange={setPath}
+        />
+      </div>
+      <Button size="sm" disabled={!path} onClick={() => onLoad(path)}>
+        Load
+      </Button>
+    </div>
   );
 }
 
@@ -203,7 +239,7 @@ export function Select<T extends string | number>({
   options,
   onChange,
   disabled,
-  placeholder = "Pilih…",
+  placeholder = "Select…",
   ariaLabel,
 }: {
   value: T | "" | null;
@@ -412,7 +448,7 @@ export function SourceBadge({ path }: { path?: string }) {
   if (!path) return null;
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-blue-100 px-2.5 py-0.5 text-label-12 text-blue-900">
-      <span className="shrink-0">Sumber:</span>
+      <span className="shrink-0">Source:</span>
       <code className="truncate text-[11px]">{path}</code>
     </span>
   );
@@ -440,13 +476,14 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 export function Stat({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
   return (
-    <div className="rounded-md border border-gray-alpha-400 bg-background-100 p-5">
+    <div className="min-w-0 rounded-md border border-gray-alpha-400 bg-background-100 p-5">
       <p className="text-label-13 text-gray-900">{label}</p>
-      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-tight tabular-nums">
-        {value}
-        {unit && <span className="ml-1.5 text-heading-14 text-gray-900">{unit}</span>}
+      {/* Long values (e.g. costs) push the unit onto the next line instead of out of the card. */}
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5 text-[28px] leading-9 font-semibold tracking-tight tabular-nums">
+        <span className="min-w-0 break-all">{value}</span>
+        {unit && <span className="text-heading-14 whitespace-nowrap text-gray-900">{unit}</span>}
       </p>
-      {note && <p className="mt-2 text-label-12 text-gray-900">{note}</p>}
+      {note && <p className="mt-2 text-label-12 break-words text-gray-900">{note}</p>}
     </div>
   );
 }

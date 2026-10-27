@@ -6,15 +6,15 @@ import { fmtOrDash, sensitivityRows } from "@/lib/model";
 
 const RESERVED = ["base", "parameter", "generator", "unit"];
 
-// Display names only; the model matches the original parameter strings.
+// Display names for model parameters
 const DISPLAY: Record<string, string> = {
-  "Combined PLTU + BESS technical minimum load (TML)": "TML gabungan PLTU + BESS",
-  "Generator minimum load (Pmin)": "Pmin unit",
-  "Combined PLTU + BESS ramp (MW/min; up = down)": "Ramp gabungan PLTU + BESS",
-  "Generator minimum capacity factor (%)": "CF minimum unit",
-  "BESS maximum power (MW)": "Daya maksimum BESS",
-  "BESS overnight cost ($/kWh)": "Overnight cost BESS",
-  "Other Generators price ($/MWh)": "Harga Other Generators",
+  "Combined PLTU + BESS technical minimum load (TML)": "Joint thermal + BESS technical minimum load (TML)",
+  "Generator minimum load (Pmin)": "Unit Pmin",
+  "Combined PLTU + BESS ramp (MW/min; up = down)": "Joint thermal + BESS ramp",
+  "Generator minimum capacity factor (%)": "Unit min capacity factor",
+  "BESS maximum power (MW)": "BESS maximum power",
+  "BESS overnight cost ($/kWh)": "BESS overnight cost",
+  "Other Generators price ($/MWh)": "Other Generators price",
 };
 
 export default function SensitivityPage() {
@@ -37,28 +37,28 @@ export default function SensitivityPage() {
   return (
     <>
       <PageHeader
-        crumb="Sensitivitas"
-        title="Sensitivitas"
-        description="Opsional. Setiap kolom skenario adalah satu run tambahan setelah kasus dasar. Isi hanya nilai yang ingin diubah; sel kosong memakai nilai dasar."
+        crumb="Sensitivity"
+        title="Sensitivity analysis"
+        description="Optional. Each scenario column represents an additional model run following the base case. Fill only values to override; empty cells use base values."
       />
 
-      <Card title="Skenario" bodyClassName="p-0">
+      <Card title="Scenarios" bodyClassName="p-0">
         <ToggleRow
-          label="Jalankan analisis sensitivitas"
+          label="Run sensitivity analysis"
           param="sensitivity_enabled"
-          help="Kasus dasar dijalankan dulu, lalu setiap skenario yang berisi minimal satu nilai."
+          help="Base case runs first, followed by each scenario containing at least one override."
           checked={s.enabled}
           onChange={(v) => update((f) => ({ ...f, sensitivity: { ...f.sensitivity, enabled: v } }))}
         >
-          <Field param="sensitivity_scenario_count" unit="skenario">
-            <NumInput ariaLabel="Jumlah skenario (1–12)" value={names.length || null} min={1} max={12} step={1} onChange={setCount} />
+          <Field param="sensitivity_scenario_count" unit="scenarios">
+            <NumInput ariaLabel="Number of scenarios (1–12)" value={names.length || null} min={1} max={12} step={1} onChange={setCount} />
           </Field>
         </ToggleRow>
         <div className="flex flex-col gap-5 border-t border-gray-alpha-400 p-5 empty:hidden">
           {names.length > 0 && (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {names.map((name, i) => (
-                <Field key={i} label={`Nama skenario ${i + 1}`} help="Maks. 40 karakter">
+                <Field key={i} label={`Scenario ${i + 1} name`} help="Max. 40 characters">
                   <TextInput
                     value={name}
                     onChange={(v) =>
@@ -73,33 +73,33 @@ export default function SensitivityPage() {
             </div>
           )}
           {s.enabled && invalid && (
-            <Notice tone="warning">Nama skenario harus terisi, unik, dan tidak boleh Base, Parameter, Generator, atau Unit.</Notice>
+            <Notice tone="warning">Scenario names must be filled, unique, and cannot be Base, Parameter, Generator, or Unit.</Notice>
           )}
         </div>
       </Card>
 
       <Card
-        title="Matriks skenario"
-        description="Baris parameter muncul otomatis dari input Anda: unit pembangkit aktif, PLTU pasangan, dan BESS."
+        title="Scenario matrix"
+        description="Parameter rows appear automatically based on your active generator units, paired thermal plant, and BESS inputs."
         bodyClassName="p-0"
       >
         {rows.length === 0 ? (
           <p className="px-5 py-8 text-center text-copy-13 text-gray-900">
-            Belum ada parameter. Isi pembangkit, pasangan PLTU, atau BESS terlebih dahulu.
+            No parameters yet. Configure generators, paired thermal plant, or BESS first.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-label-13">
               <thead className="bg-background-200 text-gray-900">
                 <tr>
-                  {["Parameter", "Unit pembangkit", "Nilai dasar", "Satuan"].map((h) => (
+                  {["Parameter", "Generator unit", "Base value", "Unit"].map((h) => (
                     <th key={h} className="px-3 py-2 text-left font-medium">
                       {h}
                     </th>
                   ))}
                   {names.map((n, i) => (
                     <th key={i} className="px-3 py-2 text-left font-medium text-gray-1000">
-                      {n || `Skenario ${i + 1}`}
+                      {n || `Scenario ${i + 1}`}
                     </th>
                   ))}
                 </tr>
@@ -118,14 +118,15 @@ export default function SensitivityPage() {
                         <NumInput
                           ariaLabel={`${r.Parameter} ${r.Generator} ${n}`}
                           value={s.values[r.key]?.[String(i)] ?? null}
-                          min={0}
-                          disabled={!s.enabled || !n.trim()}
                           onChange={(v) =>
                             update((f) => ({
                               ...f,
                               sensitivity: {
                                 ...f.sensitivity,
-                                values: { ...f.sensitivity.values, [r.key]: { ...f.sensitivity.values[r.key], [String(i)]: v } },
+                                values: {
+                                  ...f.sensitivity.values,
+                                  [r.key]: { ...(f.sensitivity.values[r.key] ?? {}), [String(i)]: v },
+                                },
                               },
                             }))
                           }
