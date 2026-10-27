@@ -1,0 +1,104 @@
+// Client for the FastAPI bridge (04_Dashboard/backend), proxied at /api by next.config.ts.
+
+export class ApiError extends Error {}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new ApiError("Backend model tidak dapat dihubungi. Jalankan backend di 127.0.0.1:8000.");
+  }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {}
+    throw new ApiError(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+const post = <T>(path: string, body: unknown) =>
+  call<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+type Row = Record<string, unknown>;
+
+export type Templates = {
+  settings: { path: string; values: { files: Row; load: Row; model: Row } };
+  generators: { path: string; rows: Row[] }[];
+  bess: { path: string; row: Row }[];
+  curves: { path: string; rows: Row[] };
+  load_files: string[];
+};
+
+export type LoadSpec = {
+  source: string;
+  project_path?: string;
+  upload_id?: string;
+  upload_name?: string;
+  delimiter: string;
+};
+
+export type RunState = {
+  run_id: string;
+  status: "running" | "done" | "failed";
+  phase: string;
+  messages: string[];
+  error: string | null;
+  elapsed_seconds: number | null;
+  solver_log: string;
+};
+
+export type RunListItem = {
+  run_id: string;
+  status: string;
+  created_at: string | null;
+  load_source: string | null;
+  optimization_mode: string | null;
+  solver_status: string | null;
+  termination_condition: string | null;
+};
+
+export type ResultSet = {
+  summary: Record<string, unknown>;
+  table: { Category: string; Item: string; Value: string; Unit: string }[];
+  dispatch: { timestamp: string[]; columns: Record<string, (number | null)[]> };
+  run_parameters: Record<string, unknown>;
+};
+
+export type RunResults = {
+  run_id: string;
+  base: ResultSet;
+  sensitivity: { meta: Record<string, unknown>; results: ResultSet | null }[];
+};
+
+export const api = {
+  health: () => call<{ gurobi: { available: boolean; detail: string } }>("/api/health"),
+  templates: () => call<Templates>("/api/templates"),
+  upload: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return call<{ upload_id: string; upload_name: string }>("/api/uploads", { method: "POST", body });
+  },
+  inspect: (spec: LoadSpec) =>
+    post<{ columns: string[]; row_count: number; preview: unknown[][] }>("/api/load/inspect", spec),
+  profile: (
+    spec: LoadSpec & {
+      timestamp_column: number;
+      value_column: number;
+      interval_minutes: number;
+      percentile: number;
+      label?: string;
+      minimum?: number | null;
+      maximum?: number | null;
+    },
+  ) => post<{ time: string[]; values: number[] }>("/api/load/profile", spec),
+  fit: (points: { loading_mw: number; marginal_cost_usd_per_mwh: number }[]) =>
+    post<{ alpha: number; beta: number; gamma: number }>("/api/costs/fit", { points }),
+  startRun: (payload: unknown) => post<RunState>("/api/runs", payload),
+  runs: () => call<RunListItem[]>("/api/runs"),
+  run: (id: string) => call<RunState>(`/api/runs/${encodeURIComponent(id)}`),
+  results: (id: string) => call<RunResults>(`/api/runs/${encodeURIComponent(id)}/results`),
+};

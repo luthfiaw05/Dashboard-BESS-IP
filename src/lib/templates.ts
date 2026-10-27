@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ApiError, api, type Templates } from "@/lib/api";
+import { EMPTY_GENERATOR, type CurvePoint, type Form, type GeneratorRow, type Num } from "@/lib/model";
+
+let cache: Promise<Templates> | null = null;
+
+export function useTemplates() {
+  const [data, setData] = useState<Templates | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    cache ??= api.templates();
+    cache.then(setData).catch((e) => {
+      cache = null;
+      setError(e instanceof ApiError ? e.message : String(e));
+    });
+  }, []);
+  return { data, error };
+}
+
+const num = (v: unknown): Num => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const scaled = (v: unknown, factor: number): Num => {
+  const n = num(v);
+  return n === null ? null : n * factor;
+};
+const bool = (v: unknown) => ["true", "1", "yes", "y"].includes(String(v).trim().toLowerCase());
+
+// config/settings.toml → load, solver and pairing fields (app.py reads the same keys).
+export function applySettings(form: Form, t: Templates): Form {
+  const { files, load, model } = t.settings.values;
+  return {
+    ...form,
+    load: {
+      ...form.load,
+      source: "project",
+      project_path: String(files.load ?? ""),
+      delimiter: String(load.delimiter ?? ""),
+      timestamp_column: num(load.timestamp_column),
+      load_column: num(load.load_column),
+      interval_minutes: num(load.interval_minutes),
+      start: String(load.start ?? ""),
+      duration_hours: String(load.duration_hours ?? ""),
+    },
+    solver: {
+      ...form.solver,
+      solver: model.solver === "highs" ? "highs" : model.solver === "gurobi" ? "gurobi" : "",
+      load_shedding_penalty_per_mwh: num(model.load_shedding_penalty_per_mwh),
+      time_limit_seconds: num(model.time_limit_seconds),
+      mip_gap: num(model.mip_gap),
+    },
+    pair: {
+      ...form.pair,
+      tml_enabled: bool(model.paired_tml_constraint_enabled),
+      ramp_enabled: bool(model.paired_ramp_constraint_enabled),
+      ramp_mw_per_min: num(model.paired_ramp_up_mw_per_min ?? model.paired_ramp_down_mw_per_min),
+    },
+    sources: { ...form.sources, settings: t.settings.path },
+  };
+}
+
+export function applyGenerators(form: Form, template: Templates["generators"][number]): Form {
+  const rows: GeneratorRow[] = template.rows.map((r) => ({
+    ...EMPTY_GENERATOR,
+    id: String(r.id ?? ""),
+    active: r.active === undefined || r.active === null ? true : bool(r.active),
+    initial_status: (["Optimize", "On", "Off"].includes(String(r.initial_status))
+      ? String(r.initial_status)
+      : "") as GeneratorRow["initial_status"],
+    p_min_pct: num(r.p_min_pct),
+    p_max_mw: num(r.p_max_mw),
+    ramp_up_mw_per_min: num(r.ramp_up_mw_per_min),
+    ramp_down_mw_per_min: num(r.ramp_down_mw_per_min),
+    min_up_time_hours: num(r.min_up_time_hours),
+    min_down_time_hours: num(r.min_down_time_hours),
+    cost_type: (["quadratic", "piecewise"].includes(String(r.cost_type)) ? String(r.cost_type) : "") as GeneratorRow["cost_type"],
+    capacity_factor_min_pct: num(r.capacity_factor_min_pct),
+    capacity_factor_max_pct: num(r.capacity_factor_max_pct),
+    alpha_cost_per_mw2h: num(r.alpha_cost_per_mw2h),
+    beta_cost_per_mwh: num(r.beta_cost_per_mwh),
+    gamma_cost_per_h: num(r.gamma_cost_per_h),
+  }));
+  return { ...form, generators: rows, sources: { ...form.sources, generators: template.path } };
+}
+
+export function applyCurves(form: Form, t: Templates): Form {
+  const points: CurvePoint[] = t.curves.rows.map((r) => ({
+    generator_id: String(r.generator_id ?? ""),
+    loading_mw: num(r.loading_mw),
+    marginal_cost_usd_per_mwh: num(r.marginal_cost_usd_per_mwh),
+  }));
+  return { ...form, cost_curves: points, sources: { ...form.sources, curves: t.curves.path } };
+}
+
+// Same unit conversions as the BESS inputs on app.py lines 1450-1510.
+export function applyBess(form: Form, template: Templates["bess"][number]): Form {
+  const r = template.row;
+  return {
+    ...form,
+    bess: {
+      ...form.bess,
+      id: String(r.id ?? ""),
+      p_nom_max_mw: num(r.p_nom_max_mw),
+      max_hours: num(r.max_hours),
+      soc_min_pct: scaled(r.soc_min_pu, 100),
+      initial_soc_pct: scaled(r.initial_soc_pu, 100),
+      soc_max_pct: scaled(r.soc_max_pu, 100),
+      cyclic_state_of_charge: bool(r.cyclic_state_of_charge),
+      charge_efficiency_pct: scaled(r.charge_efficiency, 100),
+      discharge_efficiency_pct: scaled(r.discharge_efficiency, 100),
+      overnight_cost_usd_per_kwh: scaled(r.overnight_cost_per_mwh, 1 / 1000),
+      fom_cost_usd_per_kw_year: scaled(r.fom_cost_per_mw_year, 1 / 1000),
+      discount_rate_pct: scaled(r.discount_rate, 100),
+      lifetime_years: num(r.lifetime_years),
+    },
+    sources: { ...form.sources, bess: template.path },
+  };
+}

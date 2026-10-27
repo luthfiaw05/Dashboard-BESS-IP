@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens based on Vercel's Geist design system, light theme only.
+ * See design-system/dashboard-bess-ip/MASTER.md for usage rules.
+ *
+ * Scale steps (gray and accents):
+ *   100-300  component backgrounds (default / hover / active)
+ *   400-600  borders (default / hover / active)
+ *   700-800  high-contrast backgrounds (default / hover)
+ *   900      secondary text and icons
+ *   1000     primary text and icons
+ */
+
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background-100: #ffffff;
+  --color-background-200: #fafafa;
+
+  --color-gray-100: #f2f2f2;
+  --color-gray-200: #ebebeb;
+  --color-gray-300: #e6e6e6;
+  --color-gray-400: #ebebeb;
+  --color-gray-500: #c9c9c9;
+  --color-gray-600: #a8a8a8;
+  --color-gray-700: #8f8f8f;
+  --color-gray-800: #7d7d7d;
+  --color-gray-900: #666666;
+  --color-gray-1000: #171717;
+
+  --color-gray-alpha-100: rgb(0 0 0 / 0.05);
+  --color-gray-alpha-200: rgb(0 0 0 / 0.08);
+  --color-gray-alpha-300: rgb(0 0 0 / 0.1);
+  --color-gray-alpha-400: rgb(0 0 0 / 0.08);
+
+  --color-blue-100: #f0f7ff;
+  --color-blue-200: #e9f4ff;
+  --color-blue-400: #cae6ff;
+  --color-blue-700: #0070f3;
+  --color-blue-800: #0060d1;
+  --color-blue-900: #0068d6;
+  --color-blue-1000: #002359;
+
+  --color-green-100: #effbef;
+  --color-green-400: #c4ecc8;
+  --color-green-700: #45a557;
+  --color-green-900: #297a3a;
+  --color-green-1000: #0d3a17;
+
+  --color-amber-100: #fff6e5;
+  --color-amber-400: #ffe2a8;
+  --color-amber-700: #ffb224;
+  --color-amber-900: #aa4d00;
+  --color-amber-1000: #4e2009;
+
+  --color-red-100: #fff0f0;
+  --color-red-400: #ffd1d1;
+  --color-red-700: #e5484d;
+  --color-red-900: #ca2a30;
+  --color-red-1000: #5a0d10;
+
+  --color-teal-700: #12a594;
+  --color-purple-700: #8e4ec6;
+  --color-pink-700: #e93d82;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-border: 0 0 0 1px var(--color-gray-alpha-400);
+  --shadow-card: 0 0 0 1px var(--color-gray-alpha-400), 0 2px 2px rgb(0 0 0 / 0.04);
+  --shadow-menu: 0 0 0 1px var(--color-gray-alpha-400), 0 4px 8px -4px rgb(0 0 0 / 0.04),
+    0 16px 24px -8px rgb(0 0 0 / 0.06);
+  --shadow-modal: 0 0 0 1px var(--color-gray-alpha-400), 0 1px 1px rgb(0 0 0 / 0.02),
+    0 8px 16px -4px rgb(0 0 0 / 0.04), 0 24px 32px -8px rgb(0 0 0 / 0.06);
+  --shadow-focus: 0 0 0 1px var(--color-blue-700), 0 0 0 4px rgb(0 112 243 / 0.24);
+}
+
+/* Geist typography scale */
+@utility text-heading-32 {
+  font-size: 2rem;
+  line-height: 2.5rem;
+  letter-spacing: -0.049375rem;
+  font-weight: 600;
+}
+@utility text-heading-24 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  letter-spacing: -0.029375rem;
+  font-weight: 600;
+}
+@utility text-heading-20 {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  letter-spacing: -0.020625rem;
+  font-weight: 600;
+}
+@utility text-heading-16 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  letter-spacing: -0.020625rem;
+  font-weight: 600;
+}
+@utility text-heading-14 {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  letter-spacing: -0.006875rem;
+  font-weight: 600;
+}
+@utility text-label-16 {
+  font-size: 1rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+@utility text-label-14 {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+@utility text-label-13 {
+  font-size: 0.8125rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+@utility text-label-12 {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+@utility text-copy-16 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+@utility text-copy-14 {
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+@utility text-copy-13 {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+}
+@utility text-button-14 {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-background-200);
+  color: var(--color-gray-1000);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
