@@ -260,6 +260,8 @@ export function toPayload(form: Form) {
       })),
     },
     solver: form.solver,
+    // Not read by the model; kept with the run so "Restore from a past run" can refill the form.
+    dashboard_form: form,
   };
 }
 

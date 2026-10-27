@@ -10,7 +10,6 @@ import {
   Section,
   Select,
   SettingRow,
-  SourceBadge,
   SubLabel,
   TemplatePicker,
   TextInput,
@@ -49,18 +48,16 @@ export default function BessPage() {
       <Section
         title="BESS parameters"
         description="Fill in by hand or load a BESS template from the model files."
+        source={form.sources.bess}
         aside={
-          <div className="flex flex-wrap items-center gap-3">
-            <SourceBadge path={form.sources.bess} />
-            <TemplatePicker
-              label="BESS template from model files"
-              paths={(templates?.bess ?? []).map((t) => t.path)}
-              onLoad={(path) => {
-                const t = templates?.bess.find((x) => x.path === path);
-                if (t) update((f) => applyBess(f, t));
-              }}
-            />
-          </div>
+          <TemplatePicker
+            label="BESS template from model files"
+            paths={(templates?.bess ?? []).map((t) => t.path)}
+            onLoad={(path) => {
+              const t = templates?.bess.find((x) => x.path === path);
+              if (t) update((f) => applyBess(f, t));
+            }}
+          />
         }
       />
 

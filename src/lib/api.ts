@@ -92,6 +92,8 @@ export type RunResults = {
   run_id: string;
   base: ResultSet;
   sensitivity: { meta: Record<string, unknown>; results: ResultSet | null }[];
+  // The run's input; dashboard_form is present for runs started after it was added.
+  input?: { dashboard_form?: unknown } | null;
 };
 
 export const api = {

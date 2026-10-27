@@ -92,21 +92,63 @@ export function TemplatePicker({
 }
 
 // Heading for a group of cards, placed outside the cards.
-export function Section({ title, description, aside }: { title: string; description?: string; aside?: React.ReactNode }) {
+// Shared layout for Section and Card headings: text (and source file) on the left,
+// actions pinned to the right; they stack only on narrow screens.
+function HeadingRow({
+  heading,
+  description,
+  source,
+  aside,
+  className,
+}: {
+  heading: React.ReactNode;
+  description?: React.ReactNode;
+  source?: string;
+  aside?: React.ReactNode;
+  className: string;
+}) {
   return (
-    <div className="-mb-2 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 className="text-heading-16">{title}</h2>
+    <div className={`flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between ${className}`}>
+      <div className="min-w-0 sm:flex-1">
+        {heading}
         {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
+        {source && (
+          <div className="mt-2">
+            <SourceBadge path={source} />
+          </div>
+        )}
       </div>
-      {aside}
+      {aside && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{aside}</div>}
     </div>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  source,
+  aside,
+}: {
+  title: string;
+  description?: string;
+  source?: string;
+  aside?: React.ReactNode;
+}) {
+  return (
+    <HeadingRow
+      className="-mb-2"
+      heading={<h2 className="text-heading-16">{title}</h2>}
+      description={description}
+      source={source}
+      aside={aside}
+    />
   );
 }
 
 export function Card({
   title,
   description,
+  source,
   aside,
   children,
   className = "",
@@ -114,6 +156,7 @@ export function Card({
 }: {
   title?: React.ReactNode;
   description?: React.ReactNode;
+  source?: string;
   aside?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -122,13 +165,13 @@ export function Card({
   return (
     <section className={`flex flex-col overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100 ${className}`}>
       {title && (
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-alpha-400 px-5 py-4">
-          <div className="min-w-0">
-            <h3 className="text-heading-16">{title}</h3>
-            {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
-          </div>
-          {aside}
-        </div>
+        <HeadingRow
+          className="border-b border-gray-alpha-400 px-5 py-4"
+          heading={<h3 className="text-heading-16">{title}</h3>}
+          description={description}
+          source={source}
+          aside={aside}
+        />
       )}
       <div className={`flex-1 ${bodyClassName}`}>{children}</div>
     </section>

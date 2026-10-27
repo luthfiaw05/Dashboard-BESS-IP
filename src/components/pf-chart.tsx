@@ -34,7 +34,7 @@ type Props = {
   xUnit: string;
   plots: Plot[];
   plotHeight?: number;
-  titleBlock: { left: string; middle: string; right: string };
+  titleBlock: { middle: string; right: string };
   // When set, the chart has no data yet: frames and legends render with this message.
   empty?: React.ReactNode;
 };
@@ -199,8 +199,7 @@ export function PfChart({
         <DataTable x={x} xLabel={`${xLabel} [${xUnit}]`} series={allSeries} />
       )}
 
-      <footer className="grid grid-cols-1 border-t border-gray-1000/80 text-[11px] leading-4 text-gray-900 sm:grid-cols-[1.2fr_1.5fr_1fr]">
-        <span className="border-gray-1000/80 px-3 py-1.5 sm:border-r">{titleBlock.left}</span>
+      <footer className="grid grid-cols-1 border-t border-gray-1000/80 text-[11px] leading-4 text-gray-900 sm:grid-cols-[1.5fr_1fr]">
         <span className="border-gray-1000/80 px-3 py-1.5 sm:border-r">{titleBlock.middle}</span>
         <span className="px-3 py-1.5">{titleBlock.right}</span>
       </footer>

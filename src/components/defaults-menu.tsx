@@ -1,17 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Settings } from "lucide-react";
+import { ArrowLeft, Check, Download, Eraser, History, Settings, SlidersHorizontal, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { loadRunForm, useRunList } from "@/lib/cloud";
+import { EMPTY_FORM, type Form } from "@/lib/model";
 import { applySettings, clearSettings, useTemplates } from "@/lib/templates";
 
-// Gear menu in every page header: fills the form with the model's default
-// settings (config/settings.toml: load file and columns, solver, PLTU pairing).
+const SETTINGS_FILE = "simulation_settings.json";
+
+// Settings menu in every page header: project defaults, clear, export/import the
+// form as simulation_settings.json, and restore the inputs of a past run.
 export function DefaultsMenu() {
-  const { form, update } = useAppState();
+  const { form, update, reset } = useAppState();
   const { data: templates, error } = useTemplates();
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"menu" | "restore">("menu");
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const loaded = form.sources.settings;
 
   useEffect(() => {
@@ -27,56 +34,221 @@ export function DefaultsMenu() {
     };
   }, [open]);
 
+  const finish = (text: string) => {
+    setNotice({ tone: "ok", text });
+    setView("menu");
+  };
+
+  const exportSettings = () => {
+    const blob = new Blob([JSON.stringify({ app: "bess-ip-dashboard", version: 1, exported_at: new Date().toISOString(), form }, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: SETTINGS_FILE });
+    a.click();
+    URL.revokeObjectURL(url);
+    finish(`Exported ${SETTINGS_FILE}`);
+  };
+
+  const importSettings = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text());
+      const imported = data && typeof data === "object" && "form" in data ? data.form : data;
+      if (!imported || typeof imported !== "object" || !("load" in imported) || !("solver" in imported)) {
+        throw new Error("This file has no dashboard settings.");
+      }
+      update(() => ({ ...EMPTY_FORM, ...(imported as Form) }));
+      finish(`Imported ${file.name}`);
+    } catch (e) {
+      setNotice({ tone: "error", text: e instanceof SyntaxError ? "The file is not valid JSON." : String((e as Error).message ?? e) });
+    }
+  };
+
   return (
     <div ref={root} className="relative">
       <button
         type="button"
-        aria-label="Default settings"
-        aria-haspopup="dialog"
+        aria-label="Settings"
+        aria-haspopup="menu"
         aria-expanded={open}
-        title="Default settings"
-        onClick={() => setOpen((v) => !v)}
+        title="Settings"
+        onClick={() => {
+          setOpen((v) => !v);
+          setView("menu");
+          setNotice(null);
+        }}
         className="grid size-9 cursor-pointer place-items-center rounded-sm bg-background-100 text-gray-900 shadow-border transition-colors duration-150 hover:bg-gray-100 hover:text-gray-1000"
       >
         <Settings size={16} aria-hidden />
       </button>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) importSettings(file);
+        }}
+      />
       {open && (
-        <div role="dialog" aria-label="Default settings" className="absolute right-0 top-11 z-20 w-72 rounded-md bg-background-100 p-4 shadow-menu">
-          <p className="text-heading-14">Default settings</p>
-          <p className="mt-1 text-copy-13 text-gray-900">
-            Fill the load file, columns, solver and PLTU pairing from the model&apos;s <code className="text-[12px]">config/settings.toml</code>.
-          </p>
-          {loaded && (
-            <p className="mt-2 flex items-center gap-1.5 text-label-12 text-green-900">
-              <Check size={13} aria-hidden /> Loaded from {loaded}
-            </p>
-          )}
-          {error && <p className="mt-2 text-label-12 text-red-900">{error}</p>}
-          <button
-            type="button"
-            disabled={!templates}
-            onClick={() => {
-              if (templates) update((f) => applySettings(f, templates));
-              setOpen(false);
-            }}
-            className="mt-3 inline-flex h-8 w-full cursor-pointer items-center justify-center rounded-sm bg-gray-1000 px-3 text-button-14 text-background-100 hover:bg-gray-1000/85 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {templates ? (loaded ? "Load defaults again" : "Load defaults") : "Model computer not connected"}
-          </button>
-          {loaded && (
-            <button
-              type="button"
-              onClick={() => {
-                update(clearSettings);
-                setOpen(false);
+        <div className="absolute right-0 top-11 z-20 w-80 rounded-md bg-background-100 p-2 shadow-menu">
+          {view === "menu" ? (
+            <div role="menu" aria-label="Settings" className="flex flex-col">
+              <MenuItem
+                icon={<SlidersHorizontal size={15} />}
+                label="Load project defaults"
+                hint={templates ? (loaded ? `Loaded from ${loaded}` : "config/settings.toml") : (error ?? "Model computer not connected")}
+                done={Boolean(loaded)}
+                disabled={!templates}
+                onClick={() => {
+                  if (templates) update((f) => applySettings(f, templates));
+                  finish("Project defaults loaded");
+                }}
+              />
+              {loaded && (
+                <MenuItem
+                  icon={<Eraser size={15} />}
+                  label="Clear project defaults"
+                  hint="Empty only the fields the defaults filled"
+                  onClick={() => {
+                    update(clearSettings);
+                    finish("Project defaults cleared");
+                  }}
+                />
+              )}
+              <MenuItem
+                icon={<Eraser size={15} />}
+                label="Clear form"
+                hint="Empty every input on every page"
+                onClick={() => {
+                  if (window.confirm("Clear every input on every page?")) {
+                    reset();
+                    finish("Form cleared");
+                  }
+                }}
+              />
+              <div className="my-1 border-t border-gray-alpha-400" />
+              <MenuItem icon={<Download size={15} />} label="Export settings" hint={`Download ${SETTINGS_FILE}`} onClick={exportSettings} />
+              <MenuItem
+                icon={<Upload size={15} />}
+                label="Import settings"
+                hint={`Load ${SETTINGS_FILE}`}
+                onClick={() => fileInput.current?.click()}
+              />
+              <MenuItem
+                icon={<History size={15} />}
+                label="Restore from a past run"
+                hint="Refill the form with a run's inputs"
+                onClick={() => {
+                  setNotice(null);
+                  setView("restore");
+                }}
+              />
+            </div>
+          ) : (
+            <RestorePanel
+              onBack={() => setView("menu")}
+              onRestore={(runId, restored) => {
+                update(() => ({ ...EMPTY_FORM, ...(restored as Form) }));
+                finish(`Inputs restored from ${runId}`);
               }}
-              className="mt-2 inline-flex h-8 w-full cursor-pointer items-center justify-center rounded-sm px-3 text-button-14 text-gray-900 shadow-border hover:bg-gray-100 hover:text-gray-1000"
-            >
-              Clear defaults
-            </button>
+            />
+          )}
+          {notice && (
+            <p className={`mx-2 mt-1 mb-1 flex items-center gap-1.5 text-label-12 ${notice.tone === "ok" ? "text-green-900" : "text-red-900"}`}>
+              {notice.tone === "ok" && <Check size={13} aria-hidden />}
+              {notice.text}
+            </p>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  hint,
+  done,
+  disabled,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  done?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full cursor-pointer items-start gap-3 rounded-sm px-2 py-2 text-left hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="mt-0.5 shrink-0 text-gray-900" aria-hidden>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-label-13 font-medium text-gray-1000">{label}</span>
+        {hint && <span className="block truncate text-label-12 text-gray-900">{hint}</span>}
+      </span>
+      {done && <Check size={14} className="mt-0.5 shrink-0 text-green-900" aria-hidden />}
+    </button>
+  );
+}
+
+// Lists finished runs (local and Supabase); restoring needs the form saved with the run.
+function RestorePanel({ onBack, onRestore }: { onBack: () => void; onRestore: (runId: string, form: unknown) => void }) {
+  const { entries, cloudError } = useRunList("restore");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const runs = (entries ?? []).filter((r) => r.status === "done");
+
+  return (
+    <div className="flex flex-col">
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-label-13 font-medium hover:bg-gray-100"
+      >
+        <ArrowLeft size={14} aria-hidden /> Restore from a past run
+      </button>
+      <div className="mt-1 max-h-72 overflow-y-auto">
+        {entries === null && <p className="px-2 py-2 text-label-12 text-gray-900">Loading runs…</p>}
+        {entries !== null && runs.length === 0 && <p className="px-2 py-2 text-label-12 text-gray-900">No finished runs yet.</p>}
+        {runs.map((r) => (
+          <button
+            key={r.run_id}
+            type="button"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy(r.run_id);
+              setError(null);
+              const restored = await loadRunForm(r.run_id);
+              setBusy(null);
+              if (restored && typeof restored === "object") onRestore(r.run_id, restored);
+              else setError(`${r.run_id} was run before inputs were saved with runs, so it can't be restored.`);
+            }}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-gray-100 disabled:cursor-wait"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-label-13 font-medium">{r.run_id}</span>
+              <span className="block truncate text-label-12 text-gray-900">
+                {r.load_source ?? "—"} · {r.termination_condition ?? "—"}
+              </span>
+            </span>
+            {busy === r.run_id && <span className="shrink-0 text-label-12 text-gray-900">Loading…</span>}
+          </button>
+        ))}
+      </div>
+      {(error ?? cloudError) && <p className="mx-2 mt-1 text-label-12 text-red-900">{error ?? cloudError}</p>}
     </div>
   );
 }

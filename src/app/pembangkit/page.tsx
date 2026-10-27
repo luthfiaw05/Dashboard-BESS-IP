@@ -13,7 +13,6 @@ import {
   PageHeader,
   Section,
   Segmented,
-  SourceBadge,
   SubLabel,
   TemplatePicker,
 } from "@/components/ui";
@@ -46,9 +45,9 @@ export default function GeneratorsPage() {
       <Section
         title="Generator parameters"
         description="Empty ramp = no ramp limits. Empty Min UP/DOWN filled as 24 hours by model."
+        source={form.sources.generators}
         aside={
-          <div className="flex flex-wrap items-center gap-3">
-            <SourceBadge path={form.sources.generators} />
+          <>
             <TemplatePicker
               label="Generator template from model files"
               paths={(templates?.generators ?? []).map((t) => t.path)}
@@ -61,7 +60,7 @@ export default function GeneratorsPage() {
               <Plus size={14} aria-hidden />
               Add unit
             </Button>
-          </div>
+          </>
         }
       />
 
@@ -84,15 +83,14 @@ export default function GeneratorsPage() {
       <Card
         title="Marginal cost points"
         description="Used by units with 'MC Curve' cost type. The model fits these points into quadratic coefficients (γ = 0)."
+        source={form.sources.curves}
         aside={
-          <div className="flex flex-wrap items-center gap-3">
-            <SourceBadge path={form.sources.curves} />
+          <>
             <Button size="sm" disabled={!templates} onClick={() => templates && update((f) => applyCurves(f, templates))}>
               Load from model file
             </Button>
             <Button
               size="sm"
-              variant="tertiary"
               onClick={() =>
                 update((f) => ({ ...f, cost_curves: [...f.cost_curves, { generator_id: "", loading_mw: null, marginal_cost_usd_per_mwh: null }] }))
               }
@@ -100,7 +98,7 @@ export default function GeneratorsPage() {
               <Plus size={14} aria-hidden />
               Add point
             </Button>
-          </div>
+          </>
         }
         bodyClassName="p-0"
       >

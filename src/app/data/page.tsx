@@ -357,7 +357,6 @@ function DailyProfilePreview({ form }: { form: Form }) {
           },
         ]}
         titleBlock={{
-          left: "BESS IP · PLN Indonesia Power × UP2M",
           middle: "Chart: Daily load profile",
           right: l.source === "upload" ? `Source: ${l.upload_name}` : `Source: ${l.project_path || "—"}`,
         }}

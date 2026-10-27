@@ -38,6 +38,13 @@ export const cloud = {
     return (data?.results as RunResults | undefined) ?? null;
   },
 
+  // Only the run's input (not the full results) for restoring the form.
+  async input(runId: string): Promise<RunResults["input"]> {
+    const { data, error } = await supabase().from(TABLE).select("input:results->input").eq("run_id", runId).maybeSingle();
+    if (error) throw fail("run input", error.message);
+    return (data as { input: RunResults["input"] } | null)?.input ?? null;
+  },
+
   // Run queue: the model computer claims queued requests (backend/queue_worker.py).
   async enqueue(payload: unknown): Promise<RunRequest> {
     const { data, error } = await supabase().from(QUEUE).insert({ payload }).select(REQUEST_COLUMNS).single();
@@ -84,6 +91,21 @@ export async function loadResults(runId: string): Promise<{ data: RunResults; so
     const data = await cloud.results(runId);
     if (data) return { data, source: "cloud" };
     throw e instanceof ApiError ? e : new Error(String(e));
+  }
+}
+
+// The form a run was started with, from Supabase or else the local backend.
+export async function loadRunForm(runId: string): Promise<unknown | null> {
+  if (cloud.configured) {
+    try {
+      const input = await cloud.input(runId);
+      if (input?.dashboard_form) return input.dashboard_form;
+    } catch {}
+  }
+  try {
+    return (await api.results(runId)).input?.dashboard_form ?? null;
+  } catch {
+    return null;
   }
 }
 

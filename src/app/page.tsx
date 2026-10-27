@@ -173,7 +173,6 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
             : []),
         ]}
         titleBlock={{
-          left: "BESS IP · PLN Indonesia Power × UP2M",
           middle: `Grafik: Dispatch · ${runId ?? "—"}`,
           right: "Source: dispatch.csv",
         }}

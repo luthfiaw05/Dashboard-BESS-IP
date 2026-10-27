@@ -51,28 +51,22 @@ export default function SolverPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Solver" description="Optimization program and unserved-load penalty.">
           <div className="flex flex-col">
-            <SettingRow
-              label="Solver"
-              param="solver"
-              help={
-                s.solver === "scip"
-                  ? "Open source, no license. Slower than Gurobi; no warm start."
-                  : s.solver === "highs"
-                    ? "Only when every α = 0 (linear costs)."
-                    : gurobi
-                      ? gurobi.available
-                        ? "Gurobi license detected."
-                        : "Limited Gurobi license (max. 2,000 variables)."
-                      : "Costs with α ≠ 0 require Gurobi or SCIP."
-              }
-            >
+            <SettingRow label="Solver" param="solver">
               <Segmented
                 ariaLabel="Solver"
                 value={s.solver}
                 options={[
-                  { value: "gurobi", label: "Gurobi" },
-                  { value: "scip", label: "SCIP" },
-                  { value: "highs", label: "HiGHS" },
+                  {
+                    value: "gurobi",
+                    label: "Gurobi",
+                    title: gurobi
+                      ? gurobi.available
+                        ? "Gurobi license detected."
+                        : "Limited Gurobi license (max. 2,000 variables)."
+                      : "Commercial solver; fastest. Needs a full license for large runs.",
+                  },
+                  { value: "scip", label: "SCIP", title: "Open source, no license. Slower than Gurobi; no warm start." },
+                  { value: "highs", label: "HiGHS", title: "Open source. Only when every α = 0 (linear costs)." },
                 ]}
                 onChange={(v) => set({ solver: v })}
               />
