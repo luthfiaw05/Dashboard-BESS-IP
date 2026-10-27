@@ -11,6 +11,7 @@ import {
   Select,
   SettingRow,
   SubLabel,
+  Switch,
   TemplatePicker,
   TextInput,
   ToggleRow,
@@ -66,10 +67,13 @@ export default function BessPage() {
           title="BESS specification"
           description="Optimizer selects capacity up to maximum limit; energy = power × duration."
           aside={
-            <label className="flex cursor-pointer items-center gap-2 text-label-13" title="bess.enabled">
-              <input type="checkbox" className="size-4 accent-blue-700" checked={b.enabled} onChange={(e) => setB({ enabled: e.target.checked })} />
-              Include in run
-            </label>
+            <Switch
+              text="Include in run"
+              label="Include BESS in run"
+              param="bess.enabled"
+              checked={b.enabled}
+              onChange={(v) => setB({ enabled: v })}
+            />
           }
           bodyClassName="p-0"
         >
@@ -118,16 +122,19 @@ export default function BessPage() {
                 {num("Initial SOC", "initial_soc_pu × 100", "%", b.initial_soc_pct, (v) => setB({ initial_soc_pct: v }), 0, 100)}
                 {num("Maximum SOC", "soc_max_pu × 100", "%", b.soc_max_pct, (v) => setB({ soc_max_pct: v }), 0, 100)}
               </div>
-              <label className="flex cursor-pointer items-center gap-2 text-label-13" title="cyclic_state_of_charge">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-blue-700"
+              <div className="flex items-center justify-between gap-4">
+                <div title="cyclic_state_of_charge">
+                  <p className="text-label-13 font-medium">Cyclic SOC</p>
+                  <p className="text-label-12 text-gray-900">Final period SOC equals initial SOC.</p>
+                </div>
+                <Switch
+                  label="Cyclic SOC"
+                  param="cyclic_state_of_charge"
                   checked={b.cyclic_state_of_charge}
                   disabled={off}
-                  onChange={(e) => setB({ cyclic_state_of_charge: e.target.checked })}
+                  onChange={(v) => setB({ cyclic_state_of_charge: v })}
                 />
-                Cyclic SOC: Final period SOC equals initial SOC
-              </label>
+              </div>
             </div>
           </Card>
 

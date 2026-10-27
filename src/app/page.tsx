@@ -173,7 +173,7 @@ function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string 
             : []),
         ]}
         titleBlock={{
-          middle: `Grafik: Dispatch · ${runId ?? "—"}`,
+          middle: `Chart: Dispatch · ${runId ?? "—"}`,
           right: "Source: dispatch.csv",
         }}
       />

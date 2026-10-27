@@ -249,7 +249,8 @@ export function toPayload(form: Form) {
     model_version: "share_03",
     annualization_factor: annualizationFactor(form),
     optimization_mode: form.optimization_mode,
-    load: form.load,
+    // Empty delimiter = the backend detects it from the load file.
+    load: { ...form.load, delimiter: "" },
     generators: form.generators,
     cost_curves: form.cost_curves,
     solar_pv: form.solar_pv,

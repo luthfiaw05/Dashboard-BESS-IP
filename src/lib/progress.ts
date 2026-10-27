@@ -17,7 +17,6 @@ function loadData(f: Form): StepStatus {
   const missing: string[] = [];
   if (!f.optimization_mode) missing.push("Simulation method");
   if (!l.source || (l.source === "project" ? empty(l.project_path) : empty(l.upload_id))) missing.push("Load file");
-  if (empty(l.delimiter)) missing.push("Column separator");
   if (!l.profile_mode) missing.push("Profile type");
   if (empty(l.timestamp_column)) missing.push("Time column");
   if (empty(l.load_column)) missing.push("Load column");

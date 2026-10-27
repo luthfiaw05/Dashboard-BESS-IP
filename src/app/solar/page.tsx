@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppState } from "@/components/app-state";
-import { Card, Field, NeedsInput, Notice, NumInput, PageHeader, Select, TextInput, ToggleRow } from "@/components/ui";
+import { Card, Field, NeedsInput, Notice, NumInput, PageHeader, Select, Switch, TextInput, ToggleRow } from "@/components/ui";
 import type { Form } from "@/lib/model";
 import { useLoadFile } from "@/lib/use-load-file";
 
@@ -23,18 +23,24 @@ export default function SolarPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Dispatch rules" bodyClassName="py-1">
-          <ToggleRow
-            label="Include Solar PV in run"
-            param="solar_pv.enabled"
-            help="PV serves load alongside conventional generators and BESS."
-            checked={s.enabled}
-            onChange={(v) => set({ enabled: v })}
-          />
+        <Card
+          title="Dispatch rules"
+          description="PV serves load alongside conventional generators and BESS."
+          aside={
+            <Switch
+              text="Include in run"
+              label="Include Solar PV in run"
+              param="solar_pv.enabled"
+              checked={s.enabled}
+              onChange={(v) => set({ enabled: v })}
+            />
+          }
+          bodyClassName="py-1"
+        >
           <ToggleRow
             label="Allow PV curtailment"
             param="solar_pv.allow_curtailment"
-            help="If unchecked, all available PV output must be dispatched (must-take)."
+            help="If off, all available PV output must be dispatched (must-take)."
             checked={s.allow_curtailment}
             disabled={off}
             onChange={(v) => set({ allow_curtailment: v })}

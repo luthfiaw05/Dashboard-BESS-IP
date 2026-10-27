@@ -4,17 +4,16 @@ import { useEffect, useState } from "react";
 import { api, errorText, type LoadSpec } from "@/lib/api";
 import type { Form } from "@/lib/model";
 
+// The delimiter is always detected from the file by the backend (sent as "").
 export function loadSpec(form: Form): LoadSpec | null {
   const l = form.load;
-  if (!l.delimiter) return null;
-  if (l.source === "project" && l.project_path)
-    return { source: "project", project_path: l.project_path, delimiter: l.delimiter };
+  if (l.source === "project" && l.project_path) return { source: "project", project_path: l.project_path, delimiter: "" };
   if (l.source === "upload" && l.upload_id)
-    return { source: "upload", upload_id: l.upload_id, upload_name: l.upload_name, delimiter: l.delimiter };
+    return { source: "upload", upload_id: l.upload_id, upload_name: l.upload_name, delimiter: "" };
   return null;
 }
 
-type Info = { columns: string[]; row_count: number; preview: unknown[][] };
+type Info = { columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string };
 
 // Columns, row count and the first 8 rows of the selected load CSV.
 export function useLoadFile(form: Form) {

@@ -45,9 +45,9 @@ export default function LoginPage() {
           <div className="flex items-center gap-5">
             <div className="flex items-center justify-center">
               <Image
-                src="/LOGO/UP2M.svg"
-                alt="Universitas Indonesia"
-                width={70}
+                src="/LOGO/UP2MUI%20DTE.svg"
+                alt="UP2M DTE FT UI"
+                width={68}
                 height={90}
                 priority
                 className="h-[64px] sm:h-[72px] w-auto object-contain"

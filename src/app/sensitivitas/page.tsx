@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppState } from "@/components/app-state";
-import { Card, Field, Notice, NumInput, PageHeader, TextInput, ToggleRow } from "@/components/ui";
+import { Card, Field, Notice, NumInput, PageHeader, Switch, TextInput } from "@/components/ui";
 import { fmtOrDash, sensitivityRows } from "@/lib/model";
 
 const RESERVED = ["base", "parameter", "generator", "unit"];
@@ -42,19 +42,33 @@ export default function SensitivityPage() {
         description="Optional. Each scenario column represents an additional model run following the base case. Fill only values to override; empty cells use base values."
       />
 
-      <Card title="Scenarios" bodyClassName="p-0">
-        <ToggleRow
-          label="Run sensitivity analysis"
-          param="sensitivity_enabled"
-          help="Base case runs first, followed by each scenario containing at least one override."
-          checked={s.enabled}
-          onChange={(v) => update((f) => ({ ...f, sensitivity: { ...f.sensitivity, enabled: v } }))}
-        >
-          <Field param="sensitivity_scenario_count" unit="scenarios">
-            <NumInput ariaLabel="Number of scenarios (1–12)" value={names.length || null} min={1} max={12} step={1} onChange={setCount} />
-          </Field>
-        </ToggleRow>
-        <div className="flex flex-col gap-5 border-t border-gray-alpha-400 p-5 empty:hidden">
+      <Card
+        title="Scenarios"
+        description="Base case runs first, followed by each scenario containing at least one override."
+        aside={
+          <Switch
+            text="Run sensitivity analysis"
+            label="Run sensitivity analysis"
+            param="sensitivity_enabled"
+            checked={s.enabled}
+            onChange={(v) => update((f) => ({ ...f, sensitivity: { ...f.sensitivity, enabled: v } }))}
+          />
+        }
+      >
+        <div className={`flex flex-col gap-5 ${s.enabled ? "" : "opacity-55"}`}>
+          <div className="w-56">
+            <Field label="Number of scenarios" param="sensitivity_scenario_count" unit="1–12">
+              <NumInput
+                ariaLabel="Number of scenarios (1–12)"
+                value={names.length || null}
+                min={1}
+                max={12}
+                step={1}
+                disabled={!s.enabled}
+                onChange={setCount}
+              />
+            </Field>
+          </div>
           {names.length > 0 && (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {names.map((name, i) => (

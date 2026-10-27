@@ -48,7 +48,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
 // Numbered steps in order; Run model is the last step but has its own group.
 const STEPS = ["/data", "/pembangkit", "/solar", "/bess", "/sensitivitas", "/solver"];
 
-// Logo heights: 56px in the sidebar, 40px in the mobile bar. UP2M is 79×101.
+// Logo heights: 56px in the sidebar, 40px in the mobile bar. The UP2M UI DTE logo is 146×195.
 function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
   if (collapsed) {
     return (
@@ -62,9 +62,9 @@ function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
     <div className="flex items-center gap-4">
       <Image src="/LOGO/PLN.svg" alt="PLN" width={size} height={size} priority className="h-14 w-auto object-contain" />
       <Image
-        src="/LOGO/UP2M.svg"
+        src="/LOGO/UP2MUI%20DTE.svg"
         alt="UP2M DTE FT UI"
-        width={Math.round((size * 79) / 101)}
+        width={Math.round((size * 146) / 195)}
         height={size}
         priority
         className="h-14 w-auto object-contain"

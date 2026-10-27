@@ -109,7 +109,10 @@ export const api = {
     return call<{ upload_id: string; upload_name: string }>("/api/uploads", { method: "POST", body });
   },
   inspect: (spec: LoadSpec) =>
-    post<{ columns: string[]; row_count: number; preview: unknown[][] }>("/api/load/inspect", spec),
+    post<{ columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string; delimiter_detected?: boolean }>(
+      "/api/load/inspect",
+      spec,
+    ),
   profile: (
     spec: LoadSpec & {
       timestamp_column: number;

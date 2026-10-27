@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LineChart, Table2 } from "lucide-react";
+import { toPng } from "html-to-image";
+import { ImageDown, LineChart, Table2 } from "lucide-react";
 import { fmt } from "@/lib/model";
 
 /*
@@ -52,7 +53,10 @@ export const SERIES = {
 // Categorical order validated for adjacent CVD separation (dataviz reference palette).
 export const CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 
-const M = { l: 64, r: 88, t: 10, b: 34 };
+const M = { l: 64, r: 112, t: 10, b: 34 };
+// Direct labels at the line ends must fit in the right margin (11px text ≈ 6.3px per character).
+const LABEL_CHARS = Math.floor((M.r - 19) / 6.3);
+const fitLabel = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
 const GRID = "#c9c9c9";
 const FRAME = "#171717";
 const MUTED = "#666666";
@@ -70,6 +74,8 @@ export function PfChart({
 }: Props) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const figureRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const width = useWidth(wrapRef);
 
@@ -97,20 +103,51 @@ export function PfChart({
 
   const allSeries = plots.flatMap((p, pi) => p.series.map((s) => ({ ...s, key: `${pi}:${s.key}`, unit: p.unit })));
 
+  // Save the figure as shown (title, plots or table, legend, footer) as a 2× PNG;
+  // the on-screen controls are left out of the image.
+  async function exportPng() {
+    if (!figureRef.current) return;
+    setExporting(true);
+    try {
+      const url = await toPng(figureRef.current, {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        filter: (node) => !(node instanceof HTMLElement && node.dataset.exportIgnore !== undefined),
+      });
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}_${stamp}.png`;
+      Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
-    <figure className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
+    <figure ref={figureRef} className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-alpha-400 px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-heading-16">{title}</h2>
           {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
         </div>
-        <div role="group" aria-label="Tampilan" className={`flex rounded-md bg-gray-100 p-0.5 ${empty ? "hidden" : ""}`}>
-          <ViewButton active={view === "chart"} onClick={() => setView("chart")} icon={<LineChart size={14} />}>
-            Grafik
-          </ViewButton>
-          <ViewButton active={view === "table"} onClick={() => setView("table")} icon={<Table2 size={14} />}>
-            Tabel
-          </ViewButton>
+        <div data-export-ignore className={`flex items-center gap-2 ${empty ? "hidden" : ""}`}>
+          <button
+            type="button"
+            onClick={exportPng}
+            disabled={exporting}
+            title="Download this chart as a PNG image"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-label-13 text-gray-900 shadow-border transition-colors hover:bg-gray-100 hover:text-gray-1000 disabled:cursor-wait disabled:opacity-60"
+          >
+            <ImageDown size={14} aria-hidden />
+            {exporting ? "Exporting…" : "PNG"}
+          </button>
+          <div role="group" aria-label="View" className="flex rounded-md bg-gray-100 p-0.5">
+            <ViewButton active={view === "chart"} onClick={() => setView("chart")} icon={<LineChart size={14} />}>
+              Chart
+            </ViewButton>
+            <ViewButton active={view === "table"} onClick={() => setView("table")} icon={<Table2 size={14} />}>
+              Table
+            </ViewButton>
+          </div>
         </div>
       </header>
 
@@ -242,7 +279,7 @@ function PlotSvg({
   const labels = directLabels(plot.series, sy, M.t, M.t + innerH);
 
   return (
-    <svg width={width} height={height} role="img" aria-label={`${plot.title} terhadap ${xLabel}`}>
+    <svg width={width} height={height} role="img" aria-label={`${plot.title} versus ${xLabel}`}>
       <rect x={M.l} y={M.t} width={innerW} height={innerH} fill="#ffffff" />
 
       {yTicks.map((t) => (
@@ -287,7 +324,8 @@ function PlotSvg({
         <g key={l.key}>
           <line x1={M.l + innerW + 4} x2={M.l + innerW + 12} y1={l.y} y2={l.y} stroke={l.color} strokeWidth={2} />
           <text x={M.l + innerW + 15} y={l.y} dy="0.32em" fontSize={11} fill="#444444">
-            {l.label}
+            <title>{l.label}</title>
+            {fitLabel(l.label)}
           </text>
         </g>
       ))}

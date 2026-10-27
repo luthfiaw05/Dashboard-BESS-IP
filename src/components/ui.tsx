@@ -374,7 +374,50 @@ export function SettingRow({
   );
 }
 
-// Checkbox constraint with its value input inline on the right.
+// On/off switch. With `text`, the text sits on its left and is clickable too.
+export function Switch({
+  checked,
+  onChange,
+  label,
+  text,
+  param,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  text?: string;
+  param?: string;
+  disabled?: boolean;
+}) {
+  // One button for text and track, so a click toggles exactly once.
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={param}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-sm disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {text && <span className="text-label-13 text-gray-1000">{text}</span>}
+      <span
+        aria-hidden
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 ${checked ? "bg-blue-700" : "bg-gray-500"}`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-background-100 shadow-sm transition-transform duration-150 ${
+            checked ? "translate-x-4" : ""
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+// On/off option row: text on the left, its value input (if any) and the switch on the right.
 export function ToggleRow({
   checked,
   onChange,
@@ -394,20 +437,12 @@ export function ToggleRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 [&+&]:border-t [&+&]:border-gray-alpha-400">
-      <label className={`flex min-w-0 flex-1 items-start gap-3 ${disabled ? "opacity-60" : "cursor-pointer"}`}>
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 shrink-0 accent-blue-700"
-          checked={checked}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        <span className="min-w-0" title={param}>
-          <span className="block text-label-14 font-medium">{label}</span>
-          {help && <span className="mt-0.5 block text-label-12 text-gray-900">{help}</span>}
-        </span>
-      </label>
+      <div className={`min-w-0 flex-1 ${disabled ? "opacity-60" : ""}`} title={param}>
+        <p className="text-label-14 font-medium">{label}</p>
+        {help && <p className="mt-0.5 text-label-12 text-gray-900">{help}</p>}
+      </div>
       {children && <div className="w-44 shrink-0">{children}</div>}
+      <Switch checked={checked} onChange={onChange} label={label} param={param} disabled={disabled} />
     </div>
   );
 }

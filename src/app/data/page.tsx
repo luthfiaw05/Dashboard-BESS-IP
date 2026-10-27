@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Upload } from "lucide-react";
+import { CircleAlert, CircleCheck, Loader2, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
 import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
@@ -25,11 +25,60 @@ const MODE_TEXT: Record<OptimizationMode, { title: string; help: string }> = {
   },
 };
 
-const DELIMITERS = [
-  { value: ";", label: "; semicolon" },
-  { value: ",", label: ", comma" },
-  { value: "\t", label: "Tab" },
-];
+const DELIMITER_NAMES: Record<string, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "\t": "Tab" };
+
+// Read-only check of the selected load file: found, separator (auto-detected), size.
+function FileCheck({
+  name,
+  loading,
+  error,
+  info,
+}: {
+  name: string;
+  loading: boolean;
+  error: string | null;
+  info: { row_count: number; columns: string[]; delimiter?: string } | null;
+}) {
+  if (!name) {
+    return <p className="text-label-12 text-gray-900">Select a load file; its column separator is detected automatically.</p>;
+  }
+  const rows: { label: string; value: string; state: "ok" | "wait" | "error" }[] = loading
+    ? [{ label: "File", value: "Reading file…", state: "wait" }]
+    : error
+      ? [{ label: "File", value: error, state: "error" }]
+      : info
+        ? [
+            { label: "File", value: name.split("/").pop() ?? name, state: "ok" },
+            {
+              label: "Separator",
+              value: `${DELIMITER_NAMES[info.delimiter ?? ""] ?? (info.delimiter || "—")} · auto-detected`,
+              state: "ok",
+            },
+            {
+              label: "Size",
+              value: `${info.row_count.toLocaleString("en-US")} rows · ${info.columns.length} columns`,
+              state: "ok",
+            },
+          ]
+        : [{ label: "File", value: "Model computer not connected; the file can't be checked here.", state: "wait" }];
+  return (
+    <ul aria-label="Load file check" className="flex flex-col gap-2 rounded-md bg-background-200 px-4 py-3 shadow-border">
+      {rows.map((r) => (
+        <li key={r.label} className="flex items-start gap-2.5 text-label-13">
+          {r.state === "ok" ? (
+            <CircleCheck size={15} className="mt-px shrink-0 text-green-700" aria-hidden />
+          ) : r.state === "error" ? (
+            <CircleAlert size={15} className="mt-px shrink-0 text-red-700" aria-hidden />
+          ) : (
+            <Loader2 size={15} className="mt-px shrink-0 animate-spin text-gray-700" aria-hidden />
+          )}
+          <span className="w-20 shrink-0 text-gray-900">{r.label}</span>
+          <span className={`min-w-0 break-words ${r.state === "error" ? "text-red-900" : "font-medium text-gray-1000"}`}>{r.value}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function DataPage() {
   const { form, update } = useAppState();
@@ -40,7 +89,6 @@ export default function DataPage() {
   const columns = file.info?.columns.map((c, i) => ({ value: i, label: `${i}: ${c}` })) ?? [];
   const statistical = l.profile_mode === "daily_percentile";
   const annual = annualizationFactor(form);
-  const knownDelimiter = DELIMITERS.some((d) => d.value === l.delimiter);
 
   return (
     <>
@@ -110,27 +158,12 @@ export default function DataPage() {
               </Field>
             )}
             {l.source === "upload" && <UploadBox onUploaded={(u) => setLoad(u)} current={l.upload_name} />}
-            <Field label="Delimiter" param="load.delimiter">
-              <div className="flex flex-wrap items-center gap-3">
-                <Segmented
-                  ariaLabel="Delimiter"
-                  value={knownDelimiter ? l.delimiter : ""}
-                  options={DELIMITERS}
-                  onChange={(v) => setLoad({ delimiter: v })}
-                />
-                {!knownDelimiter && l.delimiter && (
-                  <div className="w-20">
-                    <TextInput ariaLabel="Custom delimiter" value={l.delimiter} onChange={(v) => setLoad({ delimiter: v })} />
-                  </div>
-                )}
-              </div>
-            </Field>
-            {file.error && <Notice tone="error">{file.error}</Notice>}
-            {file.info && (
-              <p className="text-label-12 text-gray-900">
-                Parsed {file.info.row_count.toLocaleString("en-US")} rows · {file.info.columns.length} columns
-              </p>
-            )}
+            <FileCheck
+              name={l.source === "upload" ? l.upload_name : l.source === "project" ? l.project_path : ""}
+              loading={file.loading}
+              error={file.error}
+              info={file.info}
+            />
           </div>
         </Card>
 
