@@ -5,7 +5,7 @@ import { CircleAlert, CircleCheck, Loader2, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
 import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, type LoadSeries } from "@/lib/api";
 import { OPTIMIZATION_MODES, annualizationFactor, autoAnnualizationFactor, fmt, type Form, type OptimizationMode } from "@/lib/model";
 import { useTemplates } from "@/lib/templates";
 import { useLoadFile } from "@/lib/use-load-file";
@@ -281,6 +281,7 @@ export default function DataPage() {
       </div>
 
       {file.info && <Preview info={file.info} name={l.source === "upload" ? l.upload_name : l.project_path} />}
+      {file.info && <LoadSeriesChart form={form} />}
       {statistical && <DailyProfilePreview form={form} />}
     </>
   );
@@ -370,6 +371,74 @@ function Preview({ info, name }: { info: { columns: string[]; row_count: number;
         </table>
       </div>
     </Card>
+  );
+}
+
+// The whole selected load column over time, so gaps, spikes and units can be checked before a run.
+function LoadSeriesChart({ form }: { form: Form }) {
+  const file = useLoadFile(form);
+  const l = form.load;
+  const ready = file.spec && l.timestamp_column !== null && l.load_column !== null;
+  const key = ready ? JSON.stringify([file.spec, l.timestamp_column, l.load_column]) : "";
+  const [result, setResult] = useState<{ key: string; data: LoadSeries | null; error: string | null }>({
+    key: "",
+    data: null,
+    error: null,
+  });
+
+  useEffect(() => {
+    if (!key) return;
+    const [spec, ts, col] = JSON.parse(key);
+    let cancelled = false;
+    api
+      .series({ ...spec, timestamp_column: ts, value_column: col })
+      .then((data) => !cancelled && setResult({ key, data, error: null }))
+      .catch((e) => !cancelled && setResult({ key, data: null, error: errorText(e) }));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  const current = result.key === key && key !== "";
+  const data = current ? result.data : null;
+  const span = data && data.hours.length ? data.hours[data.hours.length - 1] : 0;
+  const inDays = span > 72;
+  const x = data ? data.hours.map((h) => (inDays ? h / 24 : h)) : [];
+  const series = !data
+    ? [{ key: "load", label: "Load", color: SERIES.blue, values: [] }]
+    : data.values
+      ? [{ key: "load", label: "Load", color: SERIES.blue, values: data.values }]
+      : [
+          { key: "max", label: "Max", color: SERIES.blueDark, values: data.max ?? [] },
+          { key: "min", label: "Min", color: SERIES.blueLight, values: data.min ?? [] },
+        ];
+  const notes = data
+    ? [
+        `From ${data.start.replace("T", " ")}`,
+        `${data.rows.toLocaleString("en-US")} rows`,
+        data.values ? null : `min/max per ${(span / x.length).toPrecision(2)} h block`,
+        data.skipped ? `${data.skipped.toLocaleString("en-US")} unreadable rows skipped` : null,
+      ].filter(Boolean)
+    : [];
+
+  return (
+    <>
+      {current && result.error && <Notice tone="error">{result.error}</Notice>}
+      <PfChart
+        title="Load profile"
+        description={data ? notes.join(" · ") : "Selected load column over time"}
+        x={x}
+        xLabel="t"
+        xUnit={inDays ? "d" : "h"}
+        plotHeight={280}
+        empty={data ? undefined : "Choose the timestamp and load columns to plot the file."}
+        plots={[{ title: "Load", unit: "MW", series }]}
+        titleBlock={{
+          middle: "Chart: Load profile",
+          right: l.source === "upload" ? `Source: ${l.upload_name}` : `Source: ${l.project_path || "—"}`,
+        }}
+      />
+    </>
   );
 }
 

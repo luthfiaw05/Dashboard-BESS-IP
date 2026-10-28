@@ -62,6 +62,17 @@ export type LoadSpec = {
   delimiter: string;
 };
 
+// Whole load column for the preview chart; long files come as per-bucket min/max.
+export type LoadSeries = {
+  start: string;
+  rows: number;
+  skipped: number;
+  hours: number[];
+  values?: number[];
+  min?: number[];
+  max?: number[];
+};
+
 export type RunState = {
   run_id: string;
   status: "running" | "done" | "failed";
@@ -116,6 +127,8 @@ export const api = {
       "/api/load/inspect",
       spec,
     ),
+  series: (spec: LoadSpec & { timestamp_column: number; value_column: number }) =>
+    post<LoadSeries>("/api/load/series", spec),
   profile: (
     spec: LoadSpec & {
       timestamp_column: number;
