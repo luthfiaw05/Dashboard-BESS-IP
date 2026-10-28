@@ -10,6 +10,7 @@ import {
   Factory,
   FileSpreadsheet,
   History,
+  Landmark,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -41,6 +42,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
     items: [
       { href: "/", label: "Run results", icon: Activity },
       { href: "/riwayat", label: "Run history", icon: History },
+      { href: "/kelayakan", label: "Feasibility analysis", icon: Landmark },
     ],
   },
 ];
