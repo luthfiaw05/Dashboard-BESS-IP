@@ -292,7 +292,7 @@ function UploadBox({
   onUploaded,
 }: {
   current: string;
-  onUploaded: (u: { upload_id: string; upload_name: string }) => void;
+  onUploaded: (u: { upload_id: string; upload_name: string; upload_sha256: string }) => void;
 }) {
   const [error, setError] = useState<{ file: string; message: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null); // name of the file being uploaded
@@ -421,9 +421,9 @@ function LoadSeriesChart({ form }: { form: Form }) {
       ].filter(Boolean)
     : [];
 
+  const error = current ? result.error : null;
   return (
     <>
-      {current && result.error && <Notice tone="error">{result.error}</Notice>}
       <PfChart
         title="Load profile"
         description={data ? notes.join(" · ") : "Selected load column over time"}
@@ -431,7 +431,15 @@ function LoadSeriesChart({ form }: { form: Form }) {
         xLabel="t"
         xUnit={inDays ? "d" : "h"}
         plotHeight={280}
-        empty={data ? undefined : "Choose the timestamp and load columns to plot the file."}
+        empty={
+          data ? undefined : error ? (
+            <span className="text-red-900">{error}</span>
+          ) : key && !current ? (
+            "Reading the file…"
+          ) : (
+            "Choose the timestamp and load columns to plot the file."
+          )
+        }
         plots={[{ title: "Load", unit: "MW", series }]}
         titleBlock={{
           middle: "Chart: Load profile",

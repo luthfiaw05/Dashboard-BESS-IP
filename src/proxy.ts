@@ -6,11 +6,12 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Skip static files, Next internals, and asset routes.
-  // /api and /auth check the session themselves.
+  // /api, /auth and /queue check the session themselves.
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api") ||
     pathname === "/auth" ||
+    pathname === "/queue" ||
     pathname.startsWith("/LOGO") ||
     pathname.startsWith("/Artstyle") ||
     pathname === "/favicon.ico" ||

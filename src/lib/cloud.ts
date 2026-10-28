@@ -45,10 +45,17 @@ export const cloud = {
     return (data as { input: RunResults["input"] } | null)?.input ?? null;
   },
 
-  // Run queue: the model computer claims queued requests (backend/queue_worker.py).
-  async enqueue(payload: unknown): Promise<RunRequest> {
-    const { data, error } = await supabase().from(QUEUE).insert({ payload }).select(REQUEST_COLUMNS).single();
-    if (error) throw fail("queue run", error.message);
+  // Every run goes through the queue. The dashboard server submits it (src/app/queue/route.ts);
+  // the database picks the worker from the solver. The same key on a retry returns the same request.
+  async enqueue(payload: unknown, idempotencyKey: string): Promise<RunRequest> {
+    const res = await fetch("/queue", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ payload, idempotency_key: idempotencyKey }),
+    }).catch(() => null);
+    if (!res) throw new Error("The dashboard server cannot be reached. Check the connection and try again.");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new QueueError(data?.detail ?? "The run could not be queued.", data?.code ?? "QUEUE_ERROR");
     return data as RunRequest;
   },
 
@@ -57,25 +64,88 @@ export const cloud = {
     if (error) throw fail("run request", error.message);
     return (data as RunRequest | null) ?? null;
   },
+
+  async workers(): Promise<Worker[]> {
+    const { data, error } = await supabase().from("bess_workers").select("worker_id, execution_target, solvers, version, heartbeat_at, current_request_id");
+    if (error) throw fail("workers", error.message);
+    return (data ?? []) as Worker[];
+  },
 };
 
+export class QueueError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
 const QUEUE = "bess_run_requests";
-const REQUEST_COLUMNS = "id, created_at, status, run_id, message, claimed_by, updated_at";
+const REQUEST_COLUMNS =
+  "id, created_at, status, run_id, message, claimed_by, updated_at, solver, execution_target, attempt, max_attempts, heartbeat_at, started_at, finished_at, solver_status, error_code";
+
+export type ExecutionTarget = "local" | "cloud";
 
 export type RunRequest = {
   id: number;
   created_at: string;
+  // Job status. The solver's own outcome (optimal, infeasible, time limit…) is solver_status.
   status: "queued" | "running" | "done" | "failed";
   run_id: string | null;
   message: string | null;
   claimed_by: string | null;
   updated_at: string;
+  solver: string | null;
+  execution_target: ExecutionTarget | null;
+  attempt: number;
+  max_attempts: number;
+  heartbeat_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  solver_status: string | null;
+  error_code: string | null;
 };
 
-// The model backend is reachable only from the computer that runs it; elsewhere
-// (e.g. Vercel) runs go through the Supabase queue.
-export const hasLocalBackend = () =>
-  typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+export type SolverReadiness = { ready: boolean; code: string; detail: string; version: string | null };
+
+export type Worker = {
+  worker_id: string;
+  execution_target: ExecutionTarget;
+  solvers: Record<string, SolverReadiness>;
+  version: string | null;
+  heartbeat_at: string;
+  current_request_id: number | null;
+};
+
+// Same rule as bess_worker_online() in queue_v2.sql.
+export const workerOnline = (w: Worker) => Date.now() - new Date(w.heartbeat_at).getTime() < 2 * 60_000;
+
+// Same routing as submit_run_request() in queue_v2.sql (the database decides; this is for display).
+export const targetOf = (solver: string): ExecutionTarget => (solver === "gurobi" ? "cloud" : "local");
+
+export const TARGET_NAMES: Record<ExecutionTarget, string> = { local: "model computer", cloud: "cloud worker" };
+
+// Worker list, refreshed every 30 s.
+export function useWorkers() {
+  const [state, setState] = useState<{ workers: Worker[] | null; error: string | null }>({ workers: null, error: null });
+  useEffect(() => {
+    if (!cloud.configured) return;
+    let cancelled = false;
+    const load = () =>
+      cloud
+        .workers()
+        .then((workers) => !cancelled && setState({ workers, error: null }))
+        .catch((e) => !cancelled && setState({ workers: null, error: String(e?.message ?? e) }));
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+  return state;
+}
 
 // Retry for a finished run whose automatic save failed; the backend saves it and removes the local copy.
 export async function saveRunToCloud(runId: string) {
@@ -114,6 +184,7 @@ export type RunEntry = {
   created_at: string | null;
   optimization_mode: string | null;
   load_source: string | null;
+  solver: string | null;
   termination_condition: string | null;
   status: string;
   local: boolean;
@@ -142,6 +213,7 @@ export function useRunList(refreshKey: unknown) {
               created_at: r.created_at,
               optimization_mode: r.optimization_mode,
               load_source: r.load_source,
+              solver: null,
               termination_condition: r.termination_condition ?? r.solver_status,
               status: r.status,
               local: true,
@@ -151,13 +223,16 @@ export function useRunList(refreshKey: unknown) {
         if (remote.status === "fulfilled") {
           for (const r of remote.value) {
             const known = byId.get(r.run_id);
-            if (known) known.cloud = true;
-            else
+            if (known) {
+              known.cloud = true;
+              known.solver = r.solver;
+            } else
               byId.set(r.run_id, {
                 run_id: r.run_id,
                 created_at: r.run_created_at,
                 optimization_mode: r.optimization_mode,
                 load_source: r.load_source,
+                solver: r.solver,
                 termination_condition: r.termination_condition,
                 status: "done",
                 local: false,

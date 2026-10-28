@@ -9,7 +9,7 @@ export function loadSpec(form: Form): LoadSpec | null {
   const l = form.load;
   if (l.source === "project" && l.project_path) return { source: "project", project_path: l.project_path, delimiter: "" };
   if (l.source === "upload" && l.upload_id)
-    return { source: "upload", upload_id: l.upload_id, upload_name: l.upload_name, delimiter: "" };
+    return { source: "upload", upload_id: l.upload_id, upload_name: l.upload_name, upload_sha256: l.upload_sha256 ?? "", delimiter: "" };
   return null;
 }
 

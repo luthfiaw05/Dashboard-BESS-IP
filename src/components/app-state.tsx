@@ -1,8 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, type RunState } from "@/lib/api";
-import { cloud, hasLocalBackend, type RunRequest } from "@/lib/cloud";
+import { cloud, QueueError, type RunRequest } from "@/lib/cloud";
 import { EMPTY_FORM, toPayload, type Form } from "@/lib/model";
 import { migrateForm, updateForm } from "@/lib/form-compatibility";
 
@@ -13,12 +12,11 @@ type Ctx = {
   update: (fn: (f: Form) => Form) => void;
   replace: (saved: Partial<Form>) => void;
   reset: () => void;
-  activeRun: RunState | null;
   runError: string | null;
   startRun: () => Promise<void>;
   selectedRunId: string | null;
   setSelectedRunId: (id: string | null) => void;
-  // A run requested through the Supabase queue (dashboard not on the model computer).
+  // The run request of this session (Supabase queue); the database picks the worker.
   queuedRun: RunRequest | null;
 };
 
@@ -26,11 +24,12 @@ const AppState = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [form, setForm] = useState<Form>(EMPTY_FORM);
-  const [activeRun, setActiveRun] = useState<RunState | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [queuedRun, setQueuedRun] = useState<RunRequest | null>(null);
   const loaded = useRef(false);
+  // Kept after a failed submit, so pressing Run again after a network error cannot queue a duplicate.
+  const submitKey = useRef<string | null>(null);
 
   // Restore the viewer's own entries (never sample data) once hydration is done,
   // so the prerendered empty form and the first client render match.
@@ -45,27 +44,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    submitKey.current = null; // a changed form is a new run
     if (!loaded.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(form));
     } catch {}
   }, [form]);
 
-  // Poll the running model until it finishes.
-  useEffect(() => {
-    if (activeRun?.status !== "running") return;
-    const id = activeRun.run_id;
-    const timer = setInterval(async () => {
-      try {
-        const next = await api.run(id);
-        setActiveRun(next);
-        if (next.status === "done") setSelectedRunId(id);
-      } catch {}
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [activeRun?.status, activeRun?.run_id]);
-
-  // Poll a queued request until the model computer has finished it.
+  // Poll a queued request until its worker has finished it.
   const queuedId = queuedRun?.id;
   const queuedOpen = queuedRun?.status === "queued" || queuedRun?.status === "running";
   useEffect(() => {
@@ -84,10 +70,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const startRun = useCallback(async () => {
     setRunError(null);
+    submitKey.current ??= crypto.randomUUID();
     try {
-      if (hasLocalBackend()) setActiveRun(await api.startRun(toPayload(form)));
-      else setQueuedRun(await cloud.enqueue(toPayload(form)));
+      setQueuedRun(await cloud.enqueue(toPayload(form), submitKey.current));
+      submitKey.current = null;
     } catch (e) {
+      // A refusal (e.g. Gurobi not ready) is final; a network error keeps the key for the retry.
+      if (e instanceof QueueError) submitKey.current = null;
       setRunError(e instanceof Error ? e.message : String(e));
     }
   }, [form]);
@@ -100,14 +89,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       // turn restored cost coefficients into "manual").
       replace: (saved) => setForm(migrateForm(saved)),
       reset: () => setForm(EMPTY_FORM),
-      activeRun,
       runError,
       startRun,
       selectedRunId,
       setSelectedRunId,
       queuedRun,
     }),
-    [form, activeRun, runError, startRun, selectedRunId, queuedRun],
+    [form, runError, startRun, selectedRunId, queuedRun],
   );
 
   return <AppState.Provider value={value}>{children}</AppState.Provider>;

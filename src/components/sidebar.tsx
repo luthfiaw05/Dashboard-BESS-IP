@@ -74,29 +74,34 @@ function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
 }
 
 function RunStatus({ collapsed }: { collapsed?: boolean }) {
-  const { activeRun } = useAppState();
-  const label = !activeRun
+  const { queuedRun: run } = useAppState();
+  const label = !run
     ? "No runs yet"
-    : activeRun.status === "running"
-      ? "Model running…"
-      : activeRun.status === "done"
-        ? "Run completed"
-        : "Run failed";
-  const dot = !activeRun
+    : run.status === "queued"
+      ? "Queued…"
+      : run.status === "running"
+        ? "Model running…"
+        : run.status === "done"
+          ? "Run completed"
+          : "Run failed";
+  const dot = !run
     ? "bg-gray-600"
-    : activeRun.status === "running"
-      ? "bg-blue-700"
-      : activeRun.status === "done"
-        ? "bg-green-700"
-        : "bg-red-700";
+    : run.status === "queued"
+      ? "bg-blue-400"
+      : run.status === "running"
+        ? "bg-blue-700"
+        : run.status === "done"
+          ? "bg-green-700"
+          : "bg-red-700";
+  const id = run ? (run.run_id ?? `Request #${run.id}`) : null;
 
   if (collapsed) {
     return (
       <div
         className="my-3 mx-auto flex size-10 items-center justify-center rounded-md bg-background-200 p-2 shadow-border cursor-help"
-        title={`Model status: ${label}${activeRun ? ` (${activeRun.run_id})` : ""}`}
+        title={`Model status: ${label}${id ? ` (${id})` : ""}`}
       >
-        <span className={`size-2.5 rounded-full ${dot} ${activeRun?.status === "running" ? "animate-pulse" : ""}`} aria-hidden />
+        <span className={`size-2.5 rounded-full ${dot} ${run?.status === "running" ? "animate-pulse" : ""}`} aria-hidden />
       </div>
     );
   }
@@ -108,7 +113,7 @@ function RunStatus({ collapsed }: { collapsed?: boolean }) {
         <span className={`size-2 rounded-full ${dot}`} aria-hidden />
         {label}
       </p>
-      {activeRun && <p className="mt-0.5 truncate text-label-12 text-gray-900">{activeRun.run_id}</p>}
+      {id && <p className="mt-0.5 truncate text-label-12 text-gray-900">{id}</p>}
     </div>
   );
 }

@@ -34,10 +34,10 @@ function ModelButton() {
 }
 
 export function RunButton() {
-  const { activeRun, queuedRun, startRun } = useAppState();
+  const { queuedRun, startRun } = useAppState();
   const router = useRouter();
   const queued = queuedRun?.status === "queued";
-  const running = activeRun?.status === "running" || queuedRun?.status === "running";
+  const running = queuedRun?.status === "running";
   return (
     <Button
       variant="primary"

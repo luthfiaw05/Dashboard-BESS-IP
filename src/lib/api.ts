@@ -59,6 +59,7 @@ export type LoadSpec = {
   project_path?: string;
   upload_id?: string;
   upload_name?: string;
+  upload_sha256?: string;
   delimiter: string;
 };
 
@@ -120,7 +121,7 @@ export const api = {
   upload: (file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return call<{ upload_id: string; upload_name: string }>("/api/uploads", { method: "POST", body }, 120_000);
+    return call<{ upload_id: string; upload_name: string; upload_sha256: string }>("/api/uploads", { method: "POST", body }, 120_000);
   },
   inspect: (spec: LoadSpec) =>
     post<{ columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string; delimiter_detected?: boolean }>(

@@ -43,8 +43,10 @@ export type Form = {
   load: {
     source: "" | "project" | "upload";
     project_path: string;
+    // Cloud dataset id (UUID) + SHA-256 of its bytes; older forms hold a local "<hex>.csv" id.
     upload_id: string;
     upload_name: string;
+    upload_sha256?: string;
     delimiter: string;
     timestamp_column: Num;
     load_column: Num;

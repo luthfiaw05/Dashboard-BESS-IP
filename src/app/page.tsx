@@ -10,8 +10,8 @@ import { loadResults, useRunList } from "@/lib/cloud";
 import { fmtOrDash } from "@/lib/model";
 
 export default function ResultsPage() {
-  const { selectedRunId, setSelectedRunId, activeRun } = useAppState();
-  const { entries, localError, cloudError } = useRunList(`${activeRun?.status}-${activeRun?.cloud_status}`);
+  const { selectedRunId, setSelectedRunId, queuedRun } = useAppState();
+  const { entries, localError, cloudError } = useRunList(`${queuedRun?.id}-${queuedRun?.status}`);
   const [results, setResults] = useState<{
     id: string;
     data: RunResults | null;

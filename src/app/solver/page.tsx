@@ -1,49 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { useAppState } from "@/components/app-state";
 import { Card, EmptyState, Field, Notice, NumInput, PageHeader, Segmented, SettingRow } from "@/components/ui";
-import { api } from "@/lib/api";
-import { hasLocalBackend, type RunRequest } from "@/lib/cloud";
-import { annualizationFactor, fmt, type Form } from "@/lib/model";
+import { TARGET_NAMES, targetOf, useWorkers, workerOnline, type RunRequest, type Worker } from "@/lib/cloud";
+import { annualizationFactor, fmt, fmtDateTime, type Form } from "@/lib/model";
+
+// Availability of the solver chosen in the form: worker online, and solver usable on it.
+function solverAvailability(solver: string, workers: Worker[] | null) {
+  if (!solver || workers === null) return null;
+  const target = targetOf(solver);
+  const online = workers.filter((w) => w.execution_target === target && workerOnline(w));
+  const ready = online.find((w) => w.solvers[solver]?.ready);
+  const reason = online.map((w) => w.solvers[solver]).find((r) => r && !r.ready);
+  return { target, online: online.length > 0, ready: !!ready, worker: ready ?? online[0] ?? null, reason };
+}
 
 export default function SolverPage() {
-  const { form, update, activeRun, queuedRun, runError } = useAppState();
+  const { form, update, queuedRun, runError } = useAppState();
   const s = form.solver;
   const set = (patch: Partial<Form["solver"]>) => update((f) => ({ ...f, solver: { ...f.solver, ...patch } }));
   const rolling = form.optimization_mode === "rolling_horizon_fixed_bess";
   const warm = form.optimization_mode === "full_horizon_no_bess_mip_start";
   const annual = annualizationFactor(form);
-  const running = activeRun?.status === "running";
-  const [gurobi, setGurobi] = useState<{ available: boolean; detail: string } | null>(null);
-  const [local, setLocal] = useState(true);
-
-  useEffect(() => {
-    queueMicrotask(() => setLocal(hasLocalBackend()));
-    api
-      .health()
-      .then((h) => setGurobi(h.gurobi))
-      .catch(() => {});
-  }, []);
+  const { workers, error: workersError } = useWorkers();
+  const availability = solverAvailability(s.solver, workers);
+  const gurobiReady = solverAvailability("gurobi", workers)?.ready ?? false;
 
   return (
     <>
       <PageHeader
         crumb="Solver"
         title="Run model"
-        description={
-          local
-            ? "Set the solver, then run the simulation. The model is computed on this computer and the results are saved to Supabase."
-            : "Set the solver, then run the simulation. The run is queued in Supabase and computed by the model computer when it is online."
-        }
+        description="Set the solver, then run the simulation. Runs are queued in Supabase: HiGHS and SCIP are computed on the model computer, Gurobi on the cloud worker. Results are saved to Supabase."
       />
-      {gurobi && !gurobi.available && s.solver === "gurobi" && (
+      {s.solver === "gurobi" && availability && !availability.ready && (
         <Notice tone="warning">
-          <p className="font-medium">No full Gurobi license installed</p>
+          <p className="font-medium">Gurobi is not ready yet</p>
           <p>
-            The pip version of Gurobi is limited to 2,000 variables, so BESS sizing runs will fail. Activate the free academic license
-            (gurobi.com → Academic, from the UI network) with <code>grbgetkey</code>, or choose HiGHS or SCIP (open source, no license).
+            {availability.online
+              ? (availability.reason?.detail ?? "The cloud worker cannot use Gurobi.")
+              : "No cloud worker is online."}{" "}
+            Gurobi runs are refused until a licensed cloud worker is online; they are never switched to another solver. Choose HiGHS or
+            SCIP to run now.
           </p>
         </Notice>
       )}
@@ -59,17 +58,45 @@ export default function SolverPage() {
                   {
                     value: "gurobi",
                     label: "Gurobi",
-                    title: gurobi
-                      ? gurobi.available
-                        ? "Gurobi license detected."
-                        : "Limited Gurobi license (max. 2,000 variables)."
-                      : "Commercial solver; fastest. Needs a full license for large runs.",
+                    title: gurobiReady ? "Runs on the cloud worker (licensed)." : "Runs on the cloud worker; not ready until its license is installed.",
                   },
-                  { value: "scip", label: "SCIP", title: "Open source, no license. Slower than Gurobi; no warm start." },
-                  { value: "highs", label: "HiGHS", title: "Open source, no license. Quadratic costs are linearized, so it handles every cost method; no warm start." },
+                  { value: "scip", label: "SCIP", title: "Open source, no license. Runs on the model computer. Slower than Gurobi; no warm start." },
+                  {
+                    value: "highs",
+                    label: "HiGHS",
+                    title: "Open source, no license. Runs on the model computer. Quadratic costs are linearized, so it handles every cost method; no warm start.",
+                  },
                 ]}
                 onChange={(v) => set({ solver: v })}
               />
+            </SettingRow>
+            <SettingRow
+              label="Runs on"
+              help={
+                workersError
+                  ? `Worker status unavailable: ${workersError}`
+                  : availability && !availability.online
+                    ? availability.target === "local"
+                      ? "Offline. The run waits in the queue until the model computer is on."
+                      : "Offline."
+                    : availability?.worker
+                      ? `${availability.worker.worker_id} · last seen ${fmtDateTime(availability.worker.heartbeat_at)}`
+                      : undefined
+              }
+            >
+              <span className="text-label-13 font-medium">
+                {availability ? (
+                  <>
+                    <span className="capitalize">{TARGET_NAMES[availability.target]}</span>
+                    {" · "}
+                    <span className={availability.ready ? "text-green-900" : availability.online ? "text-amber-900" : "text-gray-900"}>
+                      {availability.ready ? "online" : availability.online ? "solver not ready" : "offline"}
+                    </span>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
             </SettingRow>
             <SettingRow label="Unserved-load penalty" param="load_shedding_penalty_per_mwh">
               <div className="w-44">
@@ -156,66 +183,14 @@ export default function SolverPage() {
         <Card
           title="Run status"
           description="The model checks every input when the run starts; errors are shown here."
-          aside={
-            activeRun ? (
-              <RunBadge status={activeRun.status} label={activeRun.phase} />
-            ) : (
-              queuedRun && <RunBadge status={queuedRun.status} label={queuedRun.message ?? "Waiting for the model computer"} />
-            )
-          }
+          aside={queuedRun && <RunBadge status={queuedRun.status} label={queuedRun.message ?? "Running"} />}
         >
           <div className="flex flex-col gap-4">
             {runError && <Notice tone="error">{runError}</Notice>}
-            {!activeRun && !queuedRun && !runError && (
+            {!queuedRun && !runError && (
               <EmptyState title="No run in this session">Press “Run model” at the top right once every input is filled in.</EmptyState>
             )}
-            {!activeRun && queuedRun && <QueuedRun request={queuedRun} />}
-            {activeRun && (
-              <>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-label-13">
-                  <span>
-                    Run <code className="text-[12px]">{activeRun.run_id}</code>
-                  </span>
-                  {activeRun.elapsed_seconds !== null && <span className="tabular-nums text-gray-900">{fmt(activeRun.elapsed_seconds)} s</span>}
-                  {activeRun.status === "done" && (
-                    <Link href="/" className="font-medium text-blue-900 hover:underline">
-                      View results →
-                    </Link>
-                  )}
-                  {activeRun.cloud_status && (
-                    <span className={activeRun.cloud_status === "saved" ? "text-green-900" : "text-red-900"}>
-                      {activeRun.cloud_status === "saved"
-                        ? "Saved to Supabase"
-                        : activeRun.cloud_status === "skipped"
-                          ? "Not saved to Supabase"
-                          : "Saving to Supabase failed"}
-                    </span>
-                  )}
-                </div>
-                {activeRun.cloud_error && (
-                  <Notice tone="warning">
-                    {activeRun.cloud_error} The results stay in the local work folder (outside OneDrive); save them again from Run history.
-                  </Notice>
-                )}
-                {activeRun.error && <Notice tone="error">{activeRun.error}</Notice>}
-                {activeRun.messages.length > 0 && (
-                  <ol className="flex flex-col gap-1 text-label-13 text-gray-900">
-                    {activeRun.messages.map((m, i) => (
-                      <li key={i} className="flex gap-2">
-                        <span className="w-5 shrink-0 text-right tabular-nums text-gray-700">{i + 1}</span>
-                        {m}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                <details open={running}>
-                  <summary className="cursor-pointer text-label-13 font-medium">Solver log</summary>
-                  <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-background-200 p-3 text-[12px] leading-5 shadow-border">
-                    {activeRun.solver_log || "The solver log appears once PyPSA/Linopy has written the model."}
-                  </pre>
-                </details>
-              </>
-            )}
+            {queuedRun && <QueuedRun request={queuedRun} />}
           </div>
         </Card>
       </div>
@@ -223,20 +198,43 @@ export default function SolverPage() {
   );
 }
 
+// Solver outcome, kept apart from the job status (a finished job can be infeasible).
+const SOLVER_STATUS: Record<string, string> = {
+  optimal: "Optimal",
+  feasible: "Feasible (not proven optimal)",
+  time_limit_feasible: "Time limit reached · best solution found so far",
+  time_limit_no_solution: "Time limit reached · no solution found",
+  infeasible: "Infeasible",
+  unbounded: "Unbounded",
+  no_solution: "No solution",
+};
+
 function QueuedRun({ request }: { request: RunRequest }) {
+  const target = request.execution_target;
+  const where = target ? TARGET_NAMES[target] : "worker";
   return (
     <div className="flex flex-col gap-3 text-label-13">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
         <span>
           Request <code className="text-[12px]">#{request.id}</code>
         </span>
+        {request.solver && (
+          <span className="text-gray-900">
+            {request.solver.toUpperCase()} · {where}
+          </span>
+        )}
         {request.run_id && (
           <span>
             Run <code className="text-[12px]">{request.run_id}</code>
           </span>
         )}
         {request.claimed_by && <span className="text-gray-900">Computed on {request.claimed_by}</span>}
-        {request.status === "done" && (
+        {request.attempt > 1 && (
+          <span className="text-gray-900">
+            Attempt {request.attempt} of {request.max_attempts}
+          </span>
+        )}
+        {request.status === "done" && request.run_id && (
           <Link href="/" className="font-medium text-blue-900 hover:underline">
             View results →
           </Link>
@@ -244,12 +242,26 @@ function QueuedRun({ request }: { request: RunRequest }) {
       </div>
       {request.status === "queued" && (
         <Notice>
-          Queued in Supabase. The model computer picks it up within a few seconds while its backend is running; the request waits
-          until then.
+          Queued in Supabase. The {where} picks it up within a few seconds while it is online; until then the request waits.
         </Notice>
       )}
-      {request.status === "failed" && <Notice tone="error">{request.message ?? "Run failed"}</Notice>}
-      {request.status !== "failed" && request.message && <p className="text-gray-900">{request.message}</p>}
+      {request.status === "running" && request.heartbeat_at && (
+        <p className="text-gray-900">Last sign of life from the worker: {fmtDateTime(request.heartbeat_at)}</p>
+      )}
+      {request.solver_status && (
+        <p>
+          <span className="text-gray-900">Solver result: </span>
+          <span className="font-medium">{SOLVER_STATUS[request.solver_status] ?? request.solver_status}</span>
+        </p>
+      )}
+      {request.status === "failed" && (
+        <Notice tone="error">
+          {request.message ?? "Run failed"}
+          {request.error_code && <span className="ml-1 text-gray-900">({request.error_code})</span>}
+        </Notice>
+      )}
+      {request.status === "done" && !request.run_id && request.message && <Notice tone="warning">{request.message}</Notice>}
+      {request.status !== "failed" && request.run_id && request.message && <p className="text-gray-900">{request.message}</p>}
     </div>
   );
 }

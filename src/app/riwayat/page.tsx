@@ -9,9 +9,9 @@ import { cloud, saveRunToCloud, useRunList } from "@/lib/cloud";
 import { OPTIMIZATION_MODES, fmtDateTime } from "@/lib/model";
 
 export default function HistoryPage() {
-  const { setSelectedRunId, activeRun } = useAppState();
+  const { setSelectedRunId, queuedRun } = useAppState();
   const router = useRouter();
-  const { entries, localError, cloudError, refresh } = useRunList(`${activeRun?.status}-${activeRun?.cloud_status}`);
+  const { entries, localError, cloudError, refresh } = useRunList(`${queuedRun?.id}-${queuedRun?.status}`);
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -67,7 +67,10 @@ export default function HistoryPage() {
                   <td className="px-4 py-2 tabular-nums text-gray-900">{fmtDateTime(r.created_at)}</td>
                   <td className="px-4 py-2">{r.load_source ?? "—"}</td>
                   <td className="px-4 py-2">{OPTIMIZATION_MODES.find((m) => m.value === r.optimization_mode)?.label ?? "—"}</td>
-                  <td className="px-4 py-2">{r.termination_condition ?? "—"}</td>
+                  <td className="px-4 py-2">
+                  {r.solver ? `${r.solver.toUpperCase()} · ` : ""}
+                  {r.termination_condition ?? "—"}
+                </td>
                   <td className="px-4 py-2">
                     <span
                       className={`inline-flex items-center gap-1.5 ${r.status === "failed" ? "text-red-900" : r.status === "running" ? "text-blue-900" : "text-green-900"}`}
