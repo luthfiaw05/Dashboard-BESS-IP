@@ -75,7 +75,7 @@ export function TemplatePicker({
           onChange={setPath}
         />
       </div>
-      <Button size="sm" disabled={!path} onClick={() => onLoad(path)}>
+      <Button size="sm" variant="accent" disabled={!path} onClick={() => onLoad(path)}>
         Load
       </Button>
     </div>
@@ -491,13 +491,15 @@ export function Button({
 }: {
   children: React.ReactNode;
   onClick?: () => void;
-  variant?: "primary" | "secondary" | "tertiary";
+  variant?: "primary" | "accent" | "secondary" | "tertiary";
   disabled?: boolean;
   type?: "button" | "submit";
   size?: "sm" | "md";
 }) {
   const styles = {
     primary: "bg-gray-1000 text-background-100 hover:bg-gray-1000/85",
+    // PLN teal (the blue tokens are remapped to teal in globals.css).
+    accent: "bg-blue-700 text-background-100 hover:bg-blue-800",
     secondary: "bg-background-100 shadow-border hover:bg-gray-100",
     tertiary: "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000",
   }[variant];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import {
   Button,
@@ -18,10 +18,45 @@ import {
 } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { EMPTY_GENERATOR, fmt, type CurvePoint, type GeneratorRow, type Num } from "@/lib/model";
-import { applyCurves, applyGenerators, useTemplates } from "@/lib/templates";
+import { applyCurves, applyGenerators, parseCurvesCsv, parseGeneratorsCsv, useTemplates } from "@/lib/templates";
 
 const cell =
   "h-8 w-full min-w-[84px] rounded-sm bg-transparent px-2 text-label-13 tabular-nums outline-none hover:bg-gray-100 focus-visible:bg-background-100 focus-visible:shadow-focus";
+
+// A CSV from this computer, read in the browser (works without the model computer).
+// The import replaces the current rows, like loading a model file.
+function CsvImport({ onFile }: { onFile: (text: string, name: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-sm bg-background-100 px-3 text-[13px] text-button-14 shadow-border hover:bg-gray-100">
+        <Upload size={14} aria-hidden />
+        Import CSV
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          className="sr-only"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // allow picking the same file again
+            if (!file) return;
+            try {
+              onFile(await file.text(), file.name);
+              setError(null);
+            } catch (err) {
+              setError(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }}
+        />
+      </label>
+      {error && (
+        <div className="basis-full">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function GeneratorsPage() {
   const { form, update } = useAppState();
@@ -56,6 +91,12 @@ export default function GeneratorsPage() {
                 if (t) update((f) => applyGenerators(f, t));
               }}
             />
+            <CsvImport
+              onFile={(text, name) => {
+                const t = parseGeneratorsCsv(text, name);
+                update((f) => applyGenerators(f, t));
+              }}
+            />
             <Button size="sm" onClick={addUnit}>
               <Plus size={14} aria-hidden />
               Add unit
@@ -87,9 +128,15 @@ export default function GeneratorsPage() {
         source={form.sources.curves}
         aside={
           <>
-            <Button size="sm" disabled={!templates} onClick={() => templates && update((f) => applyCurves(f, templates))}>
+            <Button size="sm" variant="accent" disabled={!templates} onClick={() => templates && update((f) => applyCurves(f, templates))}>
               Load from model file
             </Button>
+            <CsvImport
+              onFile={(text, name) => {
+                const points = parseCurvesCsv(text);
+                update((f) => ({ ...f, cost_curves: points, sources: { ...f.sources, curves: name } }));
+              }}
+            />
             <Button
               size="sm"
               onClick={() =>

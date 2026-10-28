@@ -132,6 +132,94 @@ export function applyCurves(form: Form, t: Templates): Form {
   return { ...form, cost_curves: points, sources: { ...form.sources, curves: t.curves.path } };
 }
 
+// ------------------------------------------------------------------ CSV import
+// External CSVs in the model files' layouts, read in the browser (no model computer needed).
+// ',', ';' or tab separators; decimal commas when ',' is not the separator.
+
+type Csv = { header: string[]; rows: string[][]; number: (v: string | undefined) => number | null };
+
+function readCsv(text: string): Csv {
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length < 2) throw new Error("The file needs a header row and at least one data row.");
+  const sep = [";", "\t", ","].reduce((best, s) => (lines[0].split(s).length > lines[0].split(best).length ? s : best), ",");
+  const unquote = (v: string | undefined) => (v ?? "").trim().replace(/^"|"$/g, "");
+  return {
+    header: lines[0].split(sep).map((h) => unquote(h).toLowerCase()),
+    rows: lines.slice(1).map((line) => line.split(sep).map(unquote)),
+    number: (v) => {
+      const t = unquote(v);
+      // "84,19" or "1.250,5"
+      const n = Number(sep !== "," && t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+      return t !== "" && Number.isFinite(n) ? n : null;
+    },
+  };
+}
+
+function badRows(rows: number[], what: string): Error {
+  const list = rows.slice(0, 5).join(", ") + (rows.length > 5 ? ` and ${rows.length - 5} more` : "");
+  return new Error(`Row ${list}: ${what}`);
+}
+
+/**
+ * Marginal cost points (generator_id, loading_mw, marginal_cost_usd_per_mwh). Columns are
+ * matched by name, or taken in that order when the names are unknown.
+ */
+export function parseCurvesCsv(text: string): CurvePoint[] {
+  const { header, rows, number } = readCsv(text);
+  const find = (pattern: RegExp, fallback: number) => {
+    const i = header.findIndex((h) => pattern.test(h));
+    return i >= 0 ? i : fallback;
+  };
+  const idCol = find(/generator|unit|^id$|name/, 0);
+  const costCol = find(/cost|price|usd|\bmc\b/, 2);
+  const loadCol = header.findIndex((h, i) => i !== costCol && /loading|load|mw|output/.test(h));
+  const loadingCol = loadCol >= 0 ? loadCol : 1;
+  const points: CurvePoint[] = [];
+  const bad: number[] = [];
+  rows.forEach((cells, i) => {
+    const id = cells[idCol] ?? "";
+    const loading = number(cells[loadingCol]);
+    const cost = number(cells[costCol]);
+    if (!id || loading === null || cost === null) bad.push(i + 2);
+    else points.push({ generator_id: id, loading_mw: loading, marginal_cost_usd_per_mwh: cost });
+  });
+  if (bad.length) throw badRows(bad, "needs a unit name, a loading (MW) and a marginal cost ($/MWh).");
+  return points;
+}
+
+/**
+ * Generator rows in the layout of the model's generators.csv, as a template for
+ * applyGenerators. Missing columns get the same defaults as the model
+ * (model_helpers._generator_frame): active, Optimize, 24 h min up/down, quadratic manual
+ * costs; Pmin % is derived from p_min_mw, capacity factors from fractions.
+ */
+export function parseGeneratorsCsv(text: string, name: string): Templates["generators"][number] {
+  const { header, rows, number } = readCsv(text);
+  if (!header.includes("id") || !header.includes("p_max_mw")) {
+    throw new Error("Use the columns of the model's generators.csv: at least id and p_max_mw.");
+  }
+  const bad: number[] = [];
+  const records = rows.map((cells, i) => {
+    const r: Record<string, unknown> = {
+      active: true, initial_status: "Optimize", min_up_time_hours: 24, min_down_time_hours: 24,
+      cost_type: "quadratic", cost_coefficient_source: "manual",
+    };
+    header.forEach((h, c) => {
+      const raw = cells[c] ?? "";
+      if (raw !== "") r[h] = number(raw) ?? raw;
+    });
+    const pMax = number(String(r.p_max_mw ?? ""));
+    if (!r.id || pMax === null || pMax <= 0) bad.push(i + 2);
+    if (r.p_min_pct === undefined && typeof r.p_min_mw === "number" && pMax) r.p_min_pct = (r.p_min_mw / pMax) * 100;
+    for (const key of ["capacity_factor_min", "capacity_factor_max"]) {
+      if (r[`${key}_pct`] === undefined && typeof r[key] === "number") r[`${key}_pct`] = (r[key] as number) * 100;
+    }
+    return r;
+  });
+  if (bad.length) throw badRows(bad, "needs an id and a P max above 0 MW.");
+  return { path: name, rows: records };
+}
+
 // Same unit conversions as the BESS inputs on app.py lines 1450-1510.
 export function applyBess(form: Form, template: Templates["bess"][number]): Form {
   const r = template.row;
