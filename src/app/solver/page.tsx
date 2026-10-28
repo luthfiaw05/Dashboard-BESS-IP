@@ -232,7 +232,11 @@ function ProgressTracker({ request }: { request: RunRequest }) {
   // Sensitivity is only a step when the run reaches it.
   const steps = STEPS.filter((s) => s.key !== "sensitivity" || p?.step === "sensitivity");
   const current =
-    request.status === "queued" ? 0 : request.status === "done" ? steps.length : Math.max(1, steps.findIndex((s) => s.key === p?.step));
+    request.status === "queued"
+      ? 0
+      : request.status === "done" || p?.step === "done"
+        ? steps.length
+        : Math.max(1, steps.findIndex((s) => s.key === p?.step));
   const ended = request.status === "failed" || request.status === "cancelled";
   const solver = p?.solver;
   const solving = request.status === "running" && (p?.step === "solve" || p?.step === "sensitivity");

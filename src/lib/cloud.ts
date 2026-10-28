@@ -27,7 +27,13 @@ export const cloud = {
   configured: supabaseConfigured,
 
   async list(): Promise<CloudRun[]> {
-    const { data, error } = await supabase().from(TABLE).select(LIST_COLUMNS).order("saved_at", { ascending: false }).limit(200);
+    // Production runs only; test runs (QA, smoke tests) stay in the database as evidence.
+    const { data, error } = await supabase()
+      .from(TABLE)
+      .select(LIST_COLUMNS)
+      .eq("run_type", "production")
+      .order("saved_at", { ascending: false })
+      .limit(200);
     if (error) throw fail("run list", error.message);
     return (data ?? []) as CloudRun[];
   },
@@ -120,7 +126,7 @@ export type RunRequest = {
 };
 
 export type RunProgress = {
-  step: "prepare" | "build" | "solve" | "results" | "sensitivity" | "save";
+  step: "prepare" | "build" | "solve" | "results" | "sensitivity" | "save" | "done" | "stopped";
   phase: string;
   elapsed_s: number;
   // Latest branch-and-bound line of the solver log; null before the search starts.
