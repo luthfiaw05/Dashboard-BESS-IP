@@ -132,6 +132,7 @@ export const api = {
       delimiter_detected?: boolean;
       date_columns?: number[];
       numeric_columns?: number[];
+      interval_minutes?: number | null;
     }>(
       "/api/load/inspect",
       spec,

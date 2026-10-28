@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { cloud, QueueError, type RunRequest } from "@/lib/cloud";
 import { EMPTY_FORM, toPayload, type Form } from "@/lib/model";
 import { migrateForm, updateForm } from "@/lib/form-compatibility";
+import { missingInputs } from "@/lib/progress";
 
 const STORAGE_KEY = "bess-dashboard-form-v1";
 
@@ -70,6 +71,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const startRun = useCallback(async () => {
     setRunError(null);
+    // Same checks as the sidebar steps: never queue a run the worker would reject.
+    const missing = missingInputs(form);
+    if (missing.length) {
+      setRunError(`Complete these inputs first: ${missing.join(", ")}.`);
+      return;
+    }
     submitKey.current ??= crypto.randomUUID();
     try {
       setQueuedRun(await cloud.enqueue(toPayload(form), submitKey.current));

@@ -21,6 +21,8 @@ type Info = {
   // Column indexes that read as dates / numbers (absent from older backends).
   date_columns?: number[];
   numeric_columns?: number[];
+  // Most common step between timestamps, in minutes.
+  interval_minutes?: number | null;
 };
 
 // Columns, row count and the first 8 rows of the selected load CSV.

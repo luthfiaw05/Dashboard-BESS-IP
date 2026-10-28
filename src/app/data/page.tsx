@@ -96,17 +96,20 @@ export default function DataPage() {
 
   // Column numbers kept from another file can point at the wrong kind of column:
   // replace them once the new file's columns are known; valid choices are left alone.
+  // An empty Data interval is filled from the file's own time step.
   const fileColumns = file.info?.columns;
+  const detectedInterval = file.info?.interval_minutes ?? null;
   useEffect(() => {
     if (!fileColumns || !dateColumns || !numericColumns) return;
     const ts = l.timestamp_column !== null && dateColumns.includes(l.timestamp_column) ? l.timestamp_column : (dateColumns[0] ?? null);
     const loadOk = l.load_column !== null && numericColumns.includes(l.load_column) && l.load_column !== ts;
     const named = numericColumns.find((i) => i !== ts && /load|beban/i.test(fileColumns[i] ?? ""));
     const load = loadOk ? l.load_column : (named ?? numericColumns.find((i) => i !== ts) ?? null);
-    if (ts !== l.timestamp_column || load !== l.load_column) {
-      update((f) => ({ ...f, load: { ...f.load, timestamp_column: ts, load_column: load } }));
+    const interval = l.interval_minutes === null && detectedInterval ? detectedInterval : l.interval_minutes;
+    if (ts !== l.timestamp_column || load !== l.load_column || interval !== l.interval_minutes) {
+      update((f) => ({ ...f, load: { ...f.load, timestamp_column: ts, load_column: load, interval_minutes: interval } }));
     }
-  }, [fileColumns, dateColumns, numericColumns, l.timestamp_column, l.load_column, update]);
+  }, [fileColumns, dateColumns, numericColumns, detectedInterval, l.timestamp_column, l.load_column, l.interval_minutes, update]);
   const annual = annualizationFactor(form);
   const autoAnnual = autoAnnualizationFactor(form);
   const manualAnnual = typeof form.annualization_factor === "number" && form.annualization_factor > 0;
