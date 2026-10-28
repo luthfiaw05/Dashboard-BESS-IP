@@ -121,8 +121,14 @@ export type Worker = {
 // Same rule as bess_worker_online() in queue_v2.sql.
 export const workerOnline = (w: Worker) => Date.now() - new Date(w.heartbeat_at).getTime() < 2 * 60_000;
 
-// Same routing as submit_run_request() in queue_v2.sql (the database decides; this is for display).
-export const targetOf = (solver: string): ExecutionTarget => (solver === "gurobi" ? "cloud" : "local");
+// Same routing as submit_run_request() in queue_v3_local_gurobi.sql (the database decides; this is
+// for display): Gurobi goes to a licensed cloud worker, else to a licensed model computer.
+export function targetOf(solver: string, workers: Worker[] | null): ExecutionTarget {
+  if (solver !== "gurobi") return "local";
+  const licensed = (target: ExecutionTarget) =>
+    (workers ?? []).some((w) => w.execution_target === target && workerOnline(w) && w.solvers.gurobi?.ready);
+  return licensed("cloud") || !licensed("local") ? "cloud" : "local";
+}
 
 export const TARGET_NAMES: Record<ExecutionTarget, string> = { local: "model computer", cloud: "cloud worker" };
 

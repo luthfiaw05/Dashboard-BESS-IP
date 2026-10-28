@@ -9,7 +9,7 @@ import { annualizationFactor, fmt, fmtDateTime, type Form } from "@/lib/model";
 // Availability of the solver chosen in the form: worker online, and solver usable on it.
 function solverAvailability(solver: string, workers: Worker[] | null) {
   if (!solver || workers === null) return null;
-  const target = targetOf(solver);
+  const target = targetOf(solver, workers);
   const online = workers.filter((w) => w.execution_target === target && workerOnline(w));
   const ready = online.find((w) => w.solvers[solver]?.ready);
   const reason = online.map((w) => w.solvers[solver]).find((r) => r && !r.ready);
@@ -32,17 +32,16 @@ export default function SolverPage() {
       <PageHeader
         crumb="Solver"
         title="Run model"
-        description="Set the solver, then run the simulation. Runs are queued in Supabase: HiGHS and SCIP are computed on the model computer, Gurobi on the cloud worker. Results are saved to Supabase."
+        description="Set the solver, then run the simulation. Runs are queued in Supabase: HiGHS and SCIP are computed on the model computer; Gurobi on the cloud worker, or on the model computer while it has a Gurobi license. Results are saved to Supabase."
       />
       {s.solver === "gurobi" && availability && !availability.ready && (
         <Notice tone="warning">
-          <p className="font-medium">Gurobi is not ready yet</p>
+          <p className="font-medium">Gurobi is not available right now</p>
           <p>
             {availability.online
-              ? (availability.reason?.detail ?? "The cloud worker cannot use Gurobi.")
-              : "No cloud worker is online."}{" "}
-            Gurobi runs are refused until a licensed cloud worker is online; they are never switched to another solver. Choose HiGHS or
-            SCIP to run now.
+              ? (availability.reason?.detail ?? "The online computer cannot use Gurobi.")
+              : "No computer with a Gurobi license is online."}{" "}
+            Gurobi runs are refused until one is online; they are never switched to another solver. Choose HiGHS or SCIP to run now.
           </p>
         </Notice>
       )}
@@ -58,7 +57,9 @@ export default function SolverPage() {
                   {
                     value: "gurobi",
                     label: "Gurobi",
-                    title: gurobiReady ? "Runs on the cloud worker (licensed)." : "Runs on the cloud worker; not ready until its license is installed.",
+                    title: gurobiReady
+                      ? "Licensed Gurobi online (cloud worker or model computer)."
+                      : "Needs a computer with a Gurobi license online.",
                   },
                   { value: "scip", label: "SCIP", title: "Open source, no license. Runs on the model computer. Slower than Gurobi; no warm start." },
                   {
