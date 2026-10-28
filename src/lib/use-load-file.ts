@@ -13,7 +13,15 @@ export function loadSpec(form: Form): LoadSpec | null {
   return null;
 }
 
-type Info = { columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string };
+type Info = {
+  columns: string[];
+  row_count: number;
+  preview: unknown[][];
+  delimiter?: string;
+  // Column indexes that read as dates / numbers (absent from older backends).
+  date_columns?: number[];
+  numeric_columns?: number[];
+};
 
 // Columns, row count and the first 8 rows of the selected load CSV.
 export function useLoadFile(form: Form) {

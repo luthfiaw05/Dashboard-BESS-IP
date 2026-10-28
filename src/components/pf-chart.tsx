@@ -77,7 +77,7 @@ export function PfChart({
   const [exporting, setExporting] = useState(false);
   const figureRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const width = useWidth(wrapRef);
+  const width = useWidth(wrapRef, !empty && view === "chart");
 
   const innerW = Math.max(0, width - M.l - M.r);
   const innerH = plotHeight - M.t - M.b;
@@ -512,7 +512,9 @@ function niceTicks(lo: number, hi: number, count: number) {
   return ticks;
 }
 
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
+// `mounted` changes whenever the measured element is (re)created: the chart area only
+// exists once data is there and while the Chart view is shown.
+function useWidth(ref: React.RefObject<HTMLElement | null>, mounted: unknown) {
   const [w, setW] = useState(0);
   useEffect(() => {
     const el = ref.current;
@@ -520,6 +522,6 @@ function useWidth(ref: React.RefObject<HTMLElement | null>) {
     const ro = new ResizeObserver(([entry]) => setW(Math.floor(entry.contentRect.width)));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [ref, mounted]);
   return w;
 }

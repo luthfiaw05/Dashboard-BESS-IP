@@ -124,7 +124,15 @@ export const api = {
     return call<{ upload_id: string; upload_name: string; upload_sha256: string }>("/api/uploads", { method: "POST", body }, 120_000);
   },
   inspect: (spec: LoadSpec) =>
-    post<{ columns: string[]; row_count: number; preview: unknown[][]; delimiter?: string; delimiter_detected?: boolean }>(
+    post<{
+      columns: string[];
+      row_count: number;
+      preview: unknown[][];
+      delimiter?: string;
+      delimiter_detected?: boolean;
+      date_columns?: number[];
+      numeric_columns?: number[];
+    }>(
       "/api/load/inspect",
       spec,
     ),

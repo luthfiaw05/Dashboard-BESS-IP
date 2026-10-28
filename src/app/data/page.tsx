@@ -87,7 +87,26 @@ export default function DataPage() {
   const l = form.load;
   const setLoad = (patch: Partial<Form["load"]>) => update((f) => ({ ...f, load: { ...f.load, ...patch } }));
   const columns = file.info?.columns.map((c, i) => ({ value: i, label: `${i}: ${c}` })) ?? [];
+  // Only columns of the right kind (all columns when the backend does not report kinds).
+  const dateColumns = file.info?.date_columns;
+  const numericColumns = file.info?.numeric_columns;
+  const timestampOptions = dateColumns ? columns.filter((c) => dateColumns.includes(c.value)) : columns;
+  const loadOptions = numericColumns ? columns.filter((c) => numericColumns.includes(c.value)) : columns;
   const statistical = l.profile_mode === "daily_percentile";
+
+  // Column numbers kept from another file can point at the wrong kind of column:
+  // replace them once the new file's columns are known; valid choices are left alone.
+  const fileColumns = file.info?.columns;
+  useEffect(() => {
+    if (!fileColumns || !dateColumns || !numericColumns) return;
+    const ts = l.timestamp_column !== null && dateColumns.includes(l.timestamp_column) ? l.timestamp_column : (dateColumns[0] ?? null);
+    const loadOk = l.load_column !== null && numericColumns.includes(l.load_column) && l.load_column !== ts;
+    const named = numericColumns.find((i) => i !== ts && /load|beban/i.test(fileColumns[i] ?? ""));
+    const load = loadOk ? l.load_column : (named ?? numericColumns.find((i) => i !== ts) ?? null);
+    if (ts !== l.timestamp_column || load !== l.load_column) {
+      update((f) => ({ ...f, load: { ...f.load, timestamp_column: ts, load_column: load } }));
+    }
+  }, [fileColumns, dateColumns, numericColumns, l.timestamp_column, l.load_column, update]);
   const annual = annualizationFactor(form);
   const autoAnnual = autoAnnualizationFactor(form);
   const manualAnnual = typeof form.annualization_factor === "number" && form.annualization_factor > 0;
@@ -196,18 +215,18 @@ export default function DataPage() {
               <Field label="Timestamp column" param="load.timestamp_column">
                 <Select
                   value={l.timestamp_column}
-                  options={columns}
-                  disabled={!columns.length}
-                  placeholder={columns.length ? "Select…" : "Select file first"}
+                  options={timestampOptions}
+                  disabled={!timestampOptions.length}
+                  placeholder={!columns.length ? "Select file first" : timestampOptions.length ? "Select…" : "No date column found"}
                   onChange={(v) => setLoad({ timestamp_column: v })}
                 />
               </Field>
               <Field label="Load column (MW)" param="load.load_column">
                 <Select
                   value={l.load_column}
-                  options={columns}
-                  disabled={!columns.length}
-                  placeholder={columns.length ? "Select…" : "Select file first"}
+                  options={loadOptions.filter((c) => c.value !== l.timestamp_column)}
+                  disabled={!loadOptions.length}
+                  placeholder={!columns.length ? "Select file first" : loadOptions.length ? "Select…" : "No numeric column found"}
                   onChange={(v) => setLoad({ load_column: v })}
                 />
               </Field>
