@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
 // Server-side proxy from /api/* to the model backend (04_Dashboard/backend).
 // Locally that is http://127.0.0.1:8000. A hosted deployment sets BESS_API_URL to the
@@ -12,7 +13,7 @@ export const maxDuration = 120;
 
 async function forward(request: NextRequest, ctx: RouteContext<"/api/[...path]">) {
   // proxy.ts lets /api through, so the sign-in check happens here.
-  if (request.cookies.get("bess_session")?.value !== "admin") {
+  if (!(await verifySession(request.cookies.get(SESSION_COOKIE)?.value))) {
     return Response.json({ detail: "Sign in to use the model backend." }, { status: 401 });
   }
   const { path } = await ctx.params;

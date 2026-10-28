@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Skip static files, Next internals, and asset routes
+  // Skip static files, Next internals, and asset routes.
+  // /api and /auth check the session themselves.
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api") ||
+    pathname === "/auth" ||
     pathname.startsWith("/LOGO") ||
     pathname.startsWith("/Artstyle") ||
     pathname === "/favicon.ico" ||
@@ -17,19 +20,19 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const session = request.cookies.get("bess_session")?.value;
+  const signedIn = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
   const isLoginPage = pathname === "/login";
 
   // If already logged in and visiting /login, redirect to dashboard
   if (isLoginPage) {
-    if (session === "admin") {
+    if (signedIn) {
       return NextResponse.redirect(new URL("/", request.url));
     }
     return NextResponse.next();
   }
 
   // If not logged in and visiting protected routes, redirect to /login
-  if (session !== "admin") {
+  if (!signedIn) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

@@ -181,11 +181,8 @@ export function Sidebar() {
     });
   };
 
-  const handleLogout = () => {
-    document.cookie = "bess_session=; path=/; max-age=0; SameSite=Lax";
-    try {
-      localStorage.removeItem("bess_session");
-    } catch {}
+  const handleLogout = async () => {
+    await fetch("/auth", { method: "DELETE" }).catch(() => null);
     router.push("/login");
     router.refresh();
   };

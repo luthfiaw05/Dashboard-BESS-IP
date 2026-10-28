@@ -13,27 +13,29 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsLoading(true);
 
-    // Validate credentials
-    const trimmedUser = username.trim();
-    if (trimmedUser === "admin" && password === "admin123") {
-      // Set session cookie and local storage
-      document.cookie = "bess_session=admin; path=/; max-age=86400; SameSite=Lax";
-      try {
-        localStorage.setItem("bess_session", "admin");
-      } catch {}
-
-      // Redirect to home dashboard
-      router.push("/");
-      router.refresh();
-    } else {
-      setIsLoading(false);
-      setError("Invalid username or password. Please try again.");
+    // The server checks the credentials and sets an HttpOnly session cookie (src/app/auth/route.ts).
+    try {
+      const res = await fetch("/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        router.push("/");
+        router.refresh();
+        return;
+      }
+      const body = await res.json().catch(() => null);
+      setError(body?.detail ?? "Sign-in failed. Please try again.");
+    } catch {
+      setError("The server cannot be reached. Please try again.");
     }
+    setIsLoading(false);
   };
 
   return (
