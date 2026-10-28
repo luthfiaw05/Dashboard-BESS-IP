@@ -59,6 +59,14 @@ export const cloud = {
     return data as RunRequest;
   },
 
+  async cancel(id: number): Promise<RunRequest> {
+    const res = await fetch(`/queue?id=${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res) throw new Error("The dashboard server cannot be reached. Check the connection and try again.");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.detail ?? "The run could not be stopped.");
+    return data as RunRequest;
+  },
+
   async request(id: number): Promise<RunRequest | null> {
     const { data, error } = await supabase().from(QUEUE).select(REQUEST_COLUMNS).eq("id", id).maybeSingle();
     if (error) throw fail("run request", error.message);
@@ -83,7 +91,7 @@ export class QueueError extends Error {
 
 const QUEUE = "bess_run_requests";
 const REQUEST_COLUMNS =
-  "id, created_at, status, run_id, message, claimed_by, updated_at, solver, execution_target, attempt, max_attempts, heartbeat_at, started_at, finished_at, solver_status, error_code";
+  "id, created_at, status, run_id, message, claimed_by, updated_at, solver, execution_target, attempt, max_attempts, heartbeat_at, started_at, finished_at, solver_status, error_code, cancel_requested_at, progress";
 
 export type ExecutionTarget = "local" | "cloud";
 
@@ -91,7 +99,11 @@ export type RunRequest = {
   id: number;
   created_at: string;
   // Job status. The solver's own outcome (optimal, infeasible, time limit…) is solver_status.
-  status: "queued" | "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  // Set when someone pressed Stop; the worker stops the run within seconds.
+  cancel_requested_at: string | null;
+  // Live progress written by the worker every few seconds (supabase/queue_v5_progress.sql).
+  progress: RunProgress | null;
   run_id: string | null;
   message: string | null;
   claimed_by: string | null;
@@ -105,6 +117,16 @@ export type RunRequest = {
   finished_at: string | null;
   solver_status: string | null;
   error_code: string | null;
+};
+
+export type RunProgress = {
+  step: "prepare" | "build" | "solve" | "results" | "sensitivity" | "save";
+  phase: string;
+  elapsed_s: number;
+  // Latest branch-and-bound line of the solver log; null before the search starts.
+  solver: { incumbent: number | null; bound: number | null; gap_pct: number | null; nodes: number | null; time_s: number | null } | null;
+  mip_gap_target_pct: number;
+  time_limit_s: number;
 };
 
 export type SolverReadiness = { ready: boolean; code: string; detail: string; version: string | null };

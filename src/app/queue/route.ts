@@ -57,3 +57,27 @@ export async function POST(request: NextRequest) {
   }
   return Response.json(data);
 }
+
+// Stops a run: DELETE /queue?id=<request id>. A queued run never starts; a running one is
+// stopped by its worker within seconds (cancel_run_request in supabase/queue_v4_cancel.sql).
+export async function DELETE(request: NextRequest) {
+  if (!(await verifySession(request.cookies.get(SESSION_COOKIE)?.value))) {
+    return Response.json({ detail: "Sign in to stop a run." }, { status: 401 });
+  }
+  if (!URL || !SECRET) {
+    return Response.json({ detail: "The run queue is not configured on the server (SUPABASE_SECRET_KEY)." }, { status: 503 });
+  }
+  const id = Number(request.nextUrl.searchParams.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return Response.json({ detail: "Invalid request." }, { status: 400 });
+  const res = await fetch(`${URL}/rest/v1/rpc/cancel_run_request`, {
+    method: "POST",
+    headers: { apikey: SECRET, authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
+    body: JSON.stringify({ p_id: id }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  if (!res) return Response.json({ detail: "The run queue cannot be reached." }, { status: 502 });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) return Response.json({ detail: data?.message ?? "The run could not be stopped." }, { status: 502 });
+  return Response.json(data);
+}

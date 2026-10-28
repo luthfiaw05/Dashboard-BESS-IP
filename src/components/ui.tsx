@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, Play, Square } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DefaultsMenu } from "@/components/defaults-menu";
 import type { Num } from "@/lib/model";
 
@@ -33,22 +34,58 @@ function ModelButton() {
   return pathname.startsWith("/solver") ? <RunButton /> : null;
 }
 
+// Run model; while a run is queued or running the same button stops it (after a confirmation).
 export function RunButton() {
-  const { queuedRun, startRun } = useAppState();
+  const { queuedRun, startRun, stopRun } = useAppState();
   const router = useRouter();
-  const queued = queuedRun?.status === "queued";
-  const running = queuedRun?.status === "running";
+  const [confirmStop, setConfirmStop] = useState(false);
+  const active = queuedRun?.status === "queued" || queuedRun?.status === "running";
+  const stopping = active && !!queuedRun?.cancel_requested_at;
+  if (active) {
+    return (
+      <>
+        <button
+          type="button"
+          disabled={stopping}
+          onClick={() => setConfirmStop(true)}
+          title={queuedRun?.status === "running" ? "Model running; click to stop it" : "Queued; click to cancel it"}
+          className="group inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm bg-red-700 px-4 text-button-14 text-background-100 transition-colors duration-150 hover:bg-red-800 disabled:cursor-wait disabled:opacity-70"
+        >
+          {stopping ? (
+            <Loader2 size={15} className="animate-spin" aria-hidden />
+          ) : (
+            <>
+              <Loader2 size={15} className="animate-spin group-hover:hidden" aria-hidden />
+              <Square size={13} fill="currentColor" className="hidden group-hover:block" aria-hidden />
+            </>
+          )}
+          {stopping ? "Stopping…" : queuedRun?.status === "running" ? "Running · Stop" : "Queued · Stop"}
+        </button>
+        <ConfirmDialog
+          open={confirmStop}
+          danger
+          title="Stop this run?"
+          message="The model computation is stopped right away and its partial results are discarded. The inputs stay as they are, so you can run again."
+          confirmLabel="Stop run"
+          onCancel={() => setConfirmStop(false)}
+          onConfirm={() => {
+            setConfirmStop(false);
+            void stopRun().then(() => router.push("/solver#status"));
+          }}
+        />
+      </>
+    );
+  }
   return (
     <Button
       variant="primary"
-      disabled={running || queued}
       onClick={async () => {
         await startRun();
         router.push("/solver#status");
       }}
     >
-      {running || queued ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-      {running ? "Model running…" : queued ? "Queued…" : "Run model"}
+      <Play size={14} aria-hidden />
+      Run model
     </Button>
   );
 }

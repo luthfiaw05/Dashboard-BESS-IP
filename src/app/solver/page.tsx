@@ -210,6 +210,115 @@ const SOLVER_STATUS: Record<string, string> = {
   no_solution: "No solution",
 };
 
+const STEPS: { key: string; label: string }[] = [
+  { key: "queued", label: "Queued" },
+  { key: "prepare", label: "Preparing data" },
+  { key: "build", label: "Building model" },
+  { key: "solve", label: "Solving" },
+  { key: "sensitivity", label: "Sensitivity" },
+  { key: "results", label: "Writing results" },
+  { key: "save", label: "Saving" },
+];
+
+const duration = (s: number) => {
+  const m = Math.floor(s / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m ? `${m} min ${Math.round(s % 60)} s` : `${Math.round(s)} s`;
+};
+
+// Steps of the run and, while solving, the solver's latest figures (written by the worker
+// from the solver log every few seconds).
+function ProgressTracker({ request }: { request: RunRequest }) {
+  const p = request.progress;
+  // Sensitivity is only a step when the run reaches it.
+  const steps = STEPS.filter((s) => s.key !== "sensitivity" || p?.step === "sensitivity");
+  const current =
+    request.status === "queued" ? 0 : request.status === "done" ? steps.length : Math.max(1, steps.findIndex((s) => s.key === p?.step));
+  const ended = request.status === "failed" || request.status === "cancelled";
+  const solver = p?.solver;
+  const solving = request.status === "running" && (p?.step === "solve" || p?.step === "sensitivity");
+
+  return (
+    <div className="flex flex-col gap-4 rounded-md bg-background-200 p-4 shadow-border">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2" aria-label="Run progress">
+        {steps.map((s, i) => {
+          const state = i < current ? "done" : i === current ? (ended ? "stopped" : request.status === "done" ? "done" : "active") : "todo";
+          return (
+            <li key={s.key} className="flex items-center gap-1.5">
+              {i > 0 && <span className={`h-px w-4 ${i <= current ? "bg-blue-700" : "bg-gray-alpha-400"}`} aria-hidden />}
+              <span
+                aria-current={state === "active" ? "step" : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-label-12 font-medium ${
+                  state === "done"
+                    ? "bg-blue-100 text-blue-900"
+                    : state === "active"
+                      ? "bg-blue-700 text-background-100"
+                      : state === "stopped"
+                        ? request.status === "failed"
+                          ? "bg-red-100 text-red-900"
+                          : "bg-gray-100 text-gray-900"
+                        : "text-gray-700 shadow-border"
+                }`}
+              >
+                {state === "active" && <span className="size-1.5 animate-pulse rounded-full bg-background-100" aria-hidden />}
+                {state === "done" && <span aria-hidden>✓</span>}
+                {s.label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      {request.status === "running" && p && (
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-label-13 text-gray-900">
+          <span>
+            Elapsed <span className="font-medium text-gray-1000 tabular-nums">{duration(p.elapsed_s)}</span>
+          </span>
+          <span className="min-w-0 truncate">{p.phase}</span>
+        </div>
+      )}
+
+      {solving && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <SolverFigure label="Best solution so far" value={solver?.incumbent != null ? `${fmt(solver.incumbent)} USD` : "—"} />
+          <SolverFigure label="Lower bound" value={solver?.bound != null ? `${fmt(solver.bound)} USD` : "—"} />
+          <SolverFigure
+            label="Gap"
+            value={solver?.gap_pct != null ? `${solver.gap_pct.toFixed(2)} %` : "—"}
+            note={`stops at ${p!.mip_gap_target_pct.toFixed(2)} %`}
+            bar={solver?.gap_pct != null && solver.gap_pct > 0 ? Math.min(1, p!.mip_gap_target_pct / solver.gap_pct) : solver?.gap_pct === 0 ? 1 : null}
+          />
+          <SolverFigure
+            label="Solver time"
+            value={solver?.time_s != null ? duration(solver.time_s) : "—"}
+            note={p!.time_limit_s > 0 ? `limit ${duration(p!.time_limit_s)}` : `no time limit${solver?.nodes != null ? ` · ${fmt(solver.nodes)} nodes` : ""}`}
+            bar={p!.time_limit_s > 0 && solver?.time_s != null ? Math.min(1, solver.time_s / p!.time_limit_s) : null}
+          />
+          {!solver && (
+            <p className="text-label-12 text-gray-900 sm:col-span-2 xl:col-span-4">
+              The solver is preparing the model (presolve, first relaxation); figures appear once the search starts.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SolverFigure({ label, value, note, bar }: { label: string; value: string; note?: string; bar?: number | null }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-md bg-background-100 p-3 shadow-border">
+      <span className="text-label-12 text-gray-900">{label}</span>
+      <span className="truncate text-heading-16 tabular-nums">{value}</span>
+      {bar != null && (
+        <span className="h-1 overflow-hidden rounded-full bg-gray-alpha-200" aria-hidden>
+          <span className="block h-full rounded-full bg-blue-700 transition-[width] duration-500" style={{ width: `${bar * 100}%` }} />
+        </span>
+      )}
+      {note && <span className="text-label-12 text-gray-700">{note}</span>}
+    </div>
+  );
+}
+
 function QueuedRun({ request }: { request: RunRequest }) {
   const target = request.execution_target;
   const where = target ? TARGET_NAMES[target] : "worker";
@@ -241,6 +350,7 @@ function QueuedRun({ request }: { request: RunRequest }) {
           </Link>
         )}
       </div>
+      <ProgressTracker request={request} />
       {request.status === "queued" && (
         <Notice>
           Queued in Supabase. The {where} picks it up within a few seconds while it is online; until then the request waits.
@@ -261,6 +371,10 @@ function QueuedRun({ request }: { request: RunRequest }) {
           {request.error_code && <span className="ml-1 text-gray-900">({request.error_code})</span>}
         </Notice>
       )}
+      {request.status === "running" && request.cancel_requested_at && (
+        <Notice tone="warning">Stopping: the worker ends the computation within a few seconds.</Notice>
+      )}
+      {request.status === "cancelled" && <Notice>{request.message ?? "Stopped by the user."} The inputs are unchanged; you can run again.</Notice>}
       {request.status === "done" && !request.run_id && request.message && <Notice tone="warning">{request.message}</Notice>}
       {request.status !== "failed" && request.run_id && request.message && <p className="text-gray-900">{request.message}</p>}
     </div>
@@ -273,13 +387,23 @@ function RunBadge({ status, label }: { status: string; label: string }) {
       ? "bg-blue-100 text-blue-900"
       : status === "done"
         ? "bg-green-100 text-green-900"
-        : "bg-red-100 text-red-900";
+        : status === "cancelled"
+          ? "bg-gray-100 text-gray-900"
+          : "bg-red-100 text-red-900";
   const dot =
-    status === "running" ? "bg-blue-700 animate-pulse" : status === "queued" ? "bg-blue-400" : status === "done" ? "bg-green-700" : "bg-red-700";
+    status === "running"
+      ? "bg-blue-700 animate-pulse"
+      : status === "queued"
+        ? "bg-blue-400"
+        : status === "done"
+          ? "bg-green-700"
+          : status === "cancelled"
+            ? "bg-gray-600"
+            : "bg-red-700";
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-label-12 font-medium ${tone}`}>
       <span className={`size-1.5 rounded-full ${dot}`} aria-hidden />
-      {status === "running" ? label : status === "queued" ? "Queued" : status === "done" ? "Done" : "Failed"}
+      {status === "running" ? label : status === "queued" ? "Queued" : status === "done" ? "Done" : status === "cancelled" ? "Stopped" : "Failed"}
     </span>
   );
 }

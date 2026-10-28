@@ -15,6 +15,8 @@ type Ctx = {
   reset: () => void;
   runError: string | null;
   startRun: () => Promise<void>;
+  // Stops the queued or running request of this session.
+  stopRun: () => Promise<void>;
   selectedRunId: string | null;
   setSelectedRunId: (id: string | null) => void;
   // The run request of this session (Supabase queue); the database picks the worker.
@@ -88,6 +90,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [form]);
 
+  const stopRun = useCallback(async () => {
+    if (!queuedRun) return;
+    setRunError(null);
+    try {
+      setQueuedRun(await cloud.cancel(queuedRun.id));
+    } catch (e) {
+      setRunError(e instanceof Error ? e.message : String(e));
+    }
+  }, [queuedRun]);
+
   const value = useMemo<Ctx>(
     () => ({
       form,
@@ -98,11 +110,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       reset: () => setForm(EMPTY_FORM),
       runError,
       startRun,
+      stopRun,
       selectedRunId,
       setSelectedRunId,
       queuedRun,
     }),
-    [form, runError, startRun, selectedRunId, queuedRun],
+    [form, runError, startRun, stopRun, selectedRunId, queuedRun],
   );
 
   return <AppState.Provider value={value}>{children}</AppState.Provider>;

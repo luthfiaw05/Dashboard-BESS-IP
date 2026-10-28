@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, Loader2, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
@@ -96,7 +96,6 @@ export default function DataPage() {
 
   // Column numbers kept from another file can point at the wrong kind of column:
   // replace them once the new file's columns are known; valid choices are left alone.
-  // An empty Data interval is filled from the file's own time step.
   const fileColumns = file.info?.columns;
   const detectedInterval = file.info?.interval_minutes ?? null;
   useEffect(() => {
@@ -105,11 +104,22 @@ export default function DataPage() {
     const loadOk = l.load_column !== null && numericColumns.includes(l.load_column) && l.load_column !== ts;
     const named = numericColumns.find((i) => i !== ts && /load|beban/i.test(fileColumns[i] ?? ""));
     const load = loadOk ? l.load_column : (named ?? numericColumns.find((i) => i !== ts) ?? null);
-    const interval = l.interval_minutes === null && detectedInterval ? detectedInterval : l.interval_minutes;
-    if (ts !== l.timestamp_column || load !== l.load_column || interval !== l.interval_minutes) {
-      update((f) => ({ ...f, load: { ...f.load, timestamp_column: ts, load_column: load, interval_minutes: interval } }));
+    if (ts !== l.timestamp_column || load !== l.load_column) {
+      update((f) => ({ ...f, load: { ...f.load, timestamp_column: ts, load_column: load } }));
     }
-  }, [fileColumns, dateColumns, numericColumns, detectedInterval, l.timestamp_column, l.load_column, l.interval_minutes, update]);
+  }, [fileColumns, dateColumns, numericColumns, l.timestamp_column, l.load_column, update]);
+
+  // An empty Data interval is filled once, when a file is opened, from the file's own time
+  // step. Not on later edits: clearing the field to type a new value must stay possible.
+  const intervalFilledFor = useRef<unknown>(null);
+  const fileInfo = file.info;
+  useEffect(() => {
+    if (!fileInfo || intervalFilledFor.current === fileInfo) return;
+    intervalFilledFor.current = fileInfo;
+    if (form.load.interval_minutes === null && detectedInterval) {
+      update((f) => ({ ...f, load: { ...f.load, interval_minutes: detectedInterval } }));
+    }
+  }, [fileInfo, detectedInterval, form.load.interval_minutes, update]);
   const annual = annualizationFactor(form);
   const autoAnnual = autoAnnualizationFactor(form);
   const manualAnnual = typeof form.annualization_factor === "number" && form.annualization_factor > 0;
@@ -233,7 +243,18 @@ export default function DataPage() {
                   onChange={(v) => setLoad({ load_column: v })}
                 />
               </Field>
-              <Field label="Data interval" param="load.interval_minutes" unit="min">
+              <Field
+                label="Data interval"
+                param="load.interval_minutes"
+                unit="min"
+                help={
+                  detectedInterval === null
+                    ? undefined
+                    : l.interval_minutes !== null && l.interval_minutes !== detectedInterval
+                      ? `The file has one row every ${detectedInterval} min.`
+                      : `Detected from the file: ${detectedInterval} min`
+                }
+              >
                 <NumInput value={l.interval_minutes} min={1} max={1440} step={1} onChange={(v) => setLoad({ interval_minutes: v })} />
               </Field>
               {statistical && (

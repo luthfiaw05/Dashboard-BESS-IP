@@ -48,16 +48,38 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
 // Numbered steps in order; Run model is the last step but has its own group.
 const STEPS = ["/data", "/pembangkit", "/solar", "/bess", "/sensitivitas", "/solver"];
 
-// Logo heights: 56px in the sidebar, 40px in the mobile bar. The UP2M UI DTE logo is 146×195.
-function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
-  if (collapsed) {
-    return (
-      <div className="flex items-center justify-center" title="PLN Indonesia Power">
-        <Image src="/LOGO/PLN.svg" alt="PLN" width={36} height={36} priority className="h-9 w-9 object-contain" />
-      </div>
-    );
-  }
+// Collapse/expand animation: the width eases, and everything inside keeps its place so
+// nothing jumps. Text fades out quickly when collapsing and fades in once there is room.
+const EASE = "ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
+const fade = (collapsed: boolean) =>
+  `transition-opacity ${EASE} ${collapsed ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-100 duration-200"}`;
 
+// Logo heights: 56px in the sidebar, 40px in the mobile bar. The UP2M UI DTE logo is 146×195.
+// In the sidebar the PLN logo shrinks to 40px and the UP2M logo fades out when collapsed.
+function SidebarLogos({ collapsed }: { collapsed: boolean }) {
+  return (
+    <div className="flex items-center gap-4" title={collapsed ? "PLN Indonesia Power" : undefined}>
+      <Image
+        src="/LOGO/PLN.svg"
+        alt="PLN"
+        width={56}
+        height={56}
+        priority
+        className={`w-auto shrink-0 object-contain transition-[height] duration-300 ${EASE} ${collapsed ? "h-10" : "h-14"}`}
+      />
+      <Image
+        src="/LOGO/UP2MUI%20DTE.svg"
+        alt="UP2M DTE FT UI"
+        width={42}
+        height={56}
+        priority
+        className={`h-14 w-auto shrink-0 object-contain ${fade(collapsed)}`}
+      />
+    </div>
+  );
+}
+
+function Logos({ size }: { size: number }) {
   return (
     <div className="flex items-center gap-4">
       <Image src="/LOGO/PLN.svg" alt="PLN" width={size} height={size} priority className="h-14 w-auto object-contain" />
@@ -73,7 +95,7 @@ function Logos({ size, collapsed }: { size: number; collapsed?: boolean }) {
   );
 }
 
-function RunStatus({ collapsed }: { collapsed?: boolean }) {
+function RunStatus({ collapsed }: { collapsed: boolean }) {
   const { queuedRun: run } = useAppState();
   const label = !run
     ? "No runs yet"
@@ -83,7 +105,9 @@ function RunStatus({ collapsed }: { collapsed?: boolean }) {
         ? "Model running…"
         : run.status === "done"
           ? "Run completed"
-          : "Run failed";
+          : run.status === "cancelled"
+            ? "Run stopped"
+            : "Run failed";
   const dot = !run
     ? "bg-gray-600"
     : run.status === "queued"
@@ -92,28 +116,29 @@ function RunStatus({ collapsed }: { collapsed?: boolean }) {
         ? "bg-blue-700"
         : run.status === "done"
           ? "bg-green-700"
-          : "bg-red-700";
+          : run.status === "cancelled"
+            ? "bg-gray-600"
+            : "bg-red-700";
   const id = run ? (run.run_id ?? `Request #${run.id}`) : null;
 
-  if (collapsed) {
-    return (
-      <div
-        className="my-3 mx-auto flex size-10 items-center justify-center rounded-md bg-background-200 p-2 shadow-border cursor-help"
-        title={`Model status: ${label}${id ? ` (${id})` : ""}`}
-      >
-        <span className={`size-2.5 rounded-full ${dot} ${run?.status === "running" ? "animate-pulse" : ""}`} aria-hidden />
-      </div>
-    );
-  }
-
+  // One card in both states: the status dot keeps its place; the text lines fold away.
   return (
-    <div className="m-3 rounded-md bg-background-200 p-3 shadow-border">
-      <p className="text-label-12 text-gray-900">Model status</p>
-      <p className="mt-0.5 flex items-center gap-1.5 text-label-13 font-medium">
-        <span className={`size-2 rounded-full ${dot}`} aria-hidden />
-        {label}
+    <div
+      className="m-3 overflow-hidden rounded-md bg-background-200 px-3.5 py-3 shadow-border"
+      title={collapsed ? `Model status: ${label}${id ? ` (${id})` : ""}` : undefined}
+    >
+      <div className={`grid transition-[grid-template-rows] duration-300 ${EASE} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}>
+        <p className={`min-h-0 overflow-hidden whitespace-nowrap text-label-12 text-gray-900 ${fade(collapsed)}`}>Model status</p>
+      </div>
+      <p className="flex items-center gap-2 whitespace-nowrap text-label-13 font-medium">
+        <span className={`size-2.5 shrink-0 rounded-full ${dot} ${run?.status === "running" ? "animate-pulse" : ""}`} aria-hidden />
+        <span className={`truncate ${fade(collapsed)}`}>{label}</span>
       </p>
-      {id && <p className="mt-0.5 truncate text-label-12 text-gray-900">{id}</p>}
+      {id && (
+        <div className={`grid transition-[grid-template-rows] duration-300 ${EASE} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}>
+          <p className={`min-h-0 overflow-hidden truncate whitespace-nowrap text-label-12 text-gray-900 ${fade(collapsed)}`}>{id}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -194,102 +219,98 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar. Collapsed width 64px = 12px padding + 40px items, so every icon
+          (12px into its item) sits exactly in the middle without moving. */}
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-gray-alpha-400 bg-background-200 lg:flex transition-[width] duration-200 ease-in-out ${
-          isCollapsed ? "w-[72px]" : "w-64"
+        className={`sticky top-0 z-10 hidden h-screen shrink-0 border-r border-gray-alpha-400 bg-background-200 lg:block transition-[width] duration-300 ${EASE} ${
+          isCollapsed ? "w-16" : "w-64"
         }`}
       >
-        {/* Header with original height (h-24) */}
-        <div
-          className={`flex h-24 items-center border-b border-gray-alpha-400 ${
-            isCollapsed ? "flex-col justify-center py-2 gap-1.5 px-2" : "justify-between px-5"
-          }`}
+        {/* Toggle on the edge: it stays in place while the sidebar resizes. */}
+        <button
+          onClick={toggleSidebar}
+          title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!isCollapsed}
+          className="absolute top-24 -right-3 z-10 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-background-100 text-gray-900 shadow-border transition-colors hover:bg-blue-700 hover:text-background-100"
         >
-          <Logos size={56} collapsed={isCollapsed} />
-          <button
-            onClick={toggleSidebar}
-            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex size-8 items-center justify-center rounded-sm text-gray-700 hover:bg-gray-alpha-100 hover:text-gray-1000 transition-colors cursor-pointer"
-            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {isCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
-        </div>
+          {isCollapsed ? <PanelLeftOpen size={13} /> : <PanelLeftClose size={13} />}
+        </button>
 
-        {/* Navigation Items */}
-        <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-5 overflow-y-auto p-3">
-          {GROUPS.map((group, groupIdx) => (
-            <div key={group.title} className="flex flex-col gap-0.5">
-              {!isCollapsed ? (
-                <p className="px-3 pb-1.5 text-label-12 font-medium text-gray-900">{group.title}</p>
-              ) : groupIdx > 0 ? (
-                <div className="my-1.5 mx-auto h-px w-8 bg-gray-alpha-300" />
-              ) : null}
+        <div className="flex h-full flex-col overflow-hidden">
+          <div className="flex h-24 shrink-0 items-center border-b border-gray-alpha-400 px-3">
+            <SidebarLogos collapsed={isCollapsed} />
+          </div>
 
-              {group.items.map(({ href, label, icon: Icon }) => {
-                const active = isActive(href);
-                // Input steps (and Run model) are numbered and show whether their inputs are complete.
-                const step = STEPS.indexOf(href) + 1 || null;
-                const progress = step ? stepStatus(form, href) : null;
-                const hint = progress ? stepHint(step!, label, progress) : undefined;
-                const run = href === "/solver";
-                const tone = run
-                  ? active
-                    ? "bg-blue-800 font-medium text-background-100 shadow-[0_0_0_2px_var(--color-blue-400)]"
-                    : "bg-blue-700 font-medium text-background-100 hover:bg-blue-800"
-                  : active
-                    ? "bg-blue-100 font-medium text-blue-900"
-                    : "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000";
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    title={isCollapsed ? (hint ?? label) : hint}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center rounded-sm transition-colors duration-150 ${
-                      isCollapsed
-                        ? "h-9 w-9 justify-center mx-auto"
-                        : "h-9 gap-2.5 px-3 text-label-14"
-                    } ${tone}`}
-                  >
-                    {step && progress ? (
-                      <StepIcon icon={Icon} step={step} state={progress.state} active={active} onAccent={run} />
-                    ) : (
-                      <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden className="shrink-0" />
-                    )}
-                    {!isCollapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
-                    {!isCollapsed && progress?.state === "off" && <span className="shrink-0 text-label-12 text-gray-700">Off</span>}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+          {/* Navigation Items */}
+          <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto p-3">
+            {GROUPS.map((group, groupIdx) => (
+              <div key={group.title} className="flex flex-col gap-0.5">
+                {/* Same height in both states: the title fades into a divider line. */}
+                <div className="relative h-6 shrink-0">
+                  <p className={`absolute inset-x-0 top-0 truncate px-3 text-label-12 font-medium whitespace-nowrap text-gray-900 ${fade(isCollapsed)}`}>
+                    {group.title}
+                  </p>
+                  {groupIdx > 0 && (
+                    <div
+                      className={`absolute top-2 left-2 h-px w-6 bg-gray-alpha-400 transition-opacity duration-200 ${EASE} ${
+                        isCollapsed ? "opacity-100 delay-100" : "opacity-0"
+                      }`}
+                    />
+                  )}
+                </div>
 
-        {/* Model Status Widget */}
-        <RunStatus collapsed={isCollapsed} />
+                {group.items.map(({ href, label, icon: Icon }) => {
+                  const active = isActive(href);
+                  // Input steps (and Run model) are numbered and show whether their inputs are complete.
+                  const step = STEPS.indexOf(href) + 1 || null;
+                  const progress = step ? stepStatus(form, href) : null;
+                  const hint = progress ? stepHint(step!, label, progress) : undefined;
+                  const run = href === "/solver";
+                  const tone = run
+                    ? active
+                      ? "bg-blue-800 font-medium text-background-100 shadow-[0_0_0_2px_var(--color-blue-400)]"
+                      : "bg-blue-700 font-medium text-background-100 hover:bg-blue-800"
+                    : active
+                      ? "bg-blue-100 font-medium text-blue-900"
+                      : "text-gray-900 hover:bg-gray-alpha-100 hover:text-gray-1000";
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      title={isCollapsed ? (hint ?? label) : hint}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex h-9 items-center gap-2.5 overflow-hidden rounded-sm px-3 text-label-14 whitespace-nowrap transition-colors duration-150 ${tone}`}
+                    >
+                      {step && progress ? (
+                        <StepIcon icon={Icon} step={step} state={progress.state} active={active} onAccent={run} />
+                      ) : (
+                        <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden className="shrink-0" />
+                      )}
+                      <span className={`min-w-0 flex-1 truncate ${fade(isCollapsed)}`}>{label}</span>
+                      {progress?.state === "off" && <span className={`shrink-0 text-label-12 text-gray-700 ${fade(isCollapsed)}`}>Off</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
 
-        {/* Sign Out Button */}
-        <div className="border-t border-gray-alpha-400 p-3">
-          {!isCollapsed ? (
+          {/* Model Status Widget */}
+          <RunStatus collapsed={isCollapsed} />
+
+          {/* Sign Out Button */}
+          <div className="border-t border-gray-alpha-400 p-3">
             <button
               onClick={handleLogout}
-              className="flex h-9 w-full items-center gap-2.5 rounded-sm px-3 text-label-14 text-gray-900 hover:bg-gray-alpha-100 hover:text-red-600 transition-colors cursor-pointer"
-            >
-              <LogOut size={16} strokeWidth={1.75} aria-hidden />
-              <span>Sign out</span>
-            </button>
-          ) : (
-            <button
-              onClick={handleLogout}
-              title="Sign out"
-              className="flex size-9 items-center justify-center mx-auto rounded-sm text-gray-900 hover:bg-gray-alpha-100 hover:text-red-600 transition-colors cursor-pointer"
+              title={isCollapsed ? "Sign out" : undefined}
               aria-label="Sign out"
+              className="flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-sm px-3 text-label-14 whitespace-nowrap text-gray-900 transition-colors hover:bg-gray-alpha-100 hover:text-red-600"
             >
-              <LogOut size={16} strokeWidth={1.75} aria-hidden />
+              <LogOut size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+              <span className={fade(isCollapsed)}>Sign out</span>
             </button>
-          )}
+          </div>
         </div>
       </aside>
 
