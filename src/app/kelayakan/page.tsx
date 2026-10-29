@@ -180,6 +180,17 @@ export default function FeasibilityPage() {
         description="Financial feasibility of a BESS investment over its project life: cash flow, NPV, IRR, payback and cost of energy compared with the PLTGU. Computed in the browser, so it works without the model computer."
       />
 
+      {/* Top-down: 1 data in, 2 summary, 3 inputs (controls), 4 derived values, 5 cash flow. */}
+      <WorkbookCard
+        current={workbook && fromWorkbook ? workbook : null}
+        result={result}
+        onImported={(name, sheet, imported) => {
+          setWorkbook({ name, sheet, imported });
+          if (imported.issues.length === 0) setForm({ ...DEFAULT_FORM, ...imported.input });
+        }}
+        failed={workbook && workbook.imported.issues.length ? workbook : null}
+      />
+
       {issues.length > 0 && (
         <Notice tone="error">
           <p className="font-medium">Check these inputs</p>
@@ -227,16 +238,6 @@ export default function FeasibilityPage() {
           </div>
         </>
       )}
-
-      <WorkbookCard
-        current={workbook && fromWorkbook ? workbook : null}
-        result={result}
-        onImported={(name, sheet, imported) => {
-          setWorkbook({ name, sheet, imported });
-          if (imported.issues.length === 0) setForm({ ...DEFAULT_FORM, ...imported.input });
-        }}
-        failed={workbook && workbook.imported.issues.length ? workbook : null}
-      />
 
       <Card
         title="Inputs"
