@@ -1,22 +1,30 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileSpreadsheet, RotateCcw, Upload } from "lucide-react";
 import { PfChart, SERIES } from "@/components/pf-chart";
-import { Button, Card, Field, Notice, NumInput, PageHeader, Stat } from "@/components/ui";
+import { Button, Card, Field, Notice, NumInput, PageHeader, Select, Stat } from "@/components/ui";
 import {
   FEASIBILITY_DEFAULTS,
   FIELD_LABELS,
+  WORKBOOK_SHEET,
   calculateFeasibility,
   capexTotal,
   cRateOk,
   dayaPcsMw,
   fuelCostDasar,
+  inputFromWorkbook,
   omVariabelRpKwh,
   validateFeasibility,
   type FeasibilityInput,
+  type FeasibilityResult,
+  type WorkbookImport,
 } from "@/lib/feasibility";
 import { fmt, type Num } from "@/lib/model";
+import { readXlsx } from "@/lib/xlsx";
+
+// The project's own workbook, served from public/Data (behind the dashboard sign-in).
+const PROJECT_WORKBOOK = "Analisis Kelayakan BESS IP (28 OKTOBER 2026).xlsx";
 
 // Financial feasibility of a BESS investment over its project life. Computed in the
 // browser (src/lib/feasibility.ts, checked against backend/analisis_kelayakan_bess_ip.py),
@@ -122,6 +130,8 @@ const usd = (x: number) => `${x < 0 ? "−" : ""}${Math.abs(x) >= 1e6 ? `${fmt(M
 export default function FeasibilityPage() {
   const [form, setForm] = useState<FormValues>(DEFAULT_FORM);
   const [allRows, setAllRows] = useState(false);
+  // The workbook the inputs came from, while the form still holds exactly its values.
+  const [workbook, setWorkbook] = useState<{ name: string; sheet: string; imported: WorkbookImport } | null>(null);
   const loaded = useRef(false);
 
   // The viewer's own inputs, restored after hydration so the first render matches the server.
@@ -148,6 +158,8 @@ export default function FeasibilityPage() {
   const issues = useMemo(() => validateFeasibility(input), [input]);
   const result = useMemo(() => (issues.length ? null : calculateFeasibility(input)), [input, issues]);
   const changed = (Object.keys(DEFAULT_FORM) as Key[]).some((k) => form[k] !== DEFAULT_FORM[k]);
+  const fromWorkbook =
+    workbook !== null && (Object.entries(workbook.imported.input) as [Key, number][]).every(([k, v]) => form[k] === v);
 
   const exportCsv = () => {
     if (!result) return;
@@ -215,6 +227,16 @@ export default function FeasibilityPage() {
           </div>
         </>
       )}
+
+      <WorkbookCard
+        current={workbook && fromWorkbook ? workbook : null}
+        result={result}
+        onImported={(name, sheet, imported) => {
+          setWorkbook({ name, sheet, imported });
+          if (imported.issues.length === 0) setForm({ ...DEFAULT_FORM, ...imported.input });
+        }}
+        failed={workbook && workbook.imported.issues.length ? workbook : null}
+      />
 
       <Card
         title="Inputs"
@@ -349,6 +371,172 @@ export default function FeasibilityPage() {
         </>
       )}
     </>
+  );
+}
+
+// Reads the input cells of a workbook in the browser (nothing is uploaded or stored) and,
+// while the form holds those inputs, compares the website's results with the ones the
+// workbook saved.
+function WorkbookCard({
+  current,
+  failed,
+  result,
+  onImported,
+}: {
+  current: { name: string; sheet: string; imported: WorkbookImport } | null;
+  failed: { name: string; sheet: string; imported: WorkbookImport } | null;
+  result: FeasibilityResult | null;
+  onImported: (name: string, sheet: string, imported: WorkbookImport) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A workbook without a "Cash Flow" sheet: the user picks the sheet that holds the inputs.
+  const [pick, setPick] = useState<{ name: string; sheets: string[]; read: (s: string) => Promise<Map<string, { value: number | string | null }>> } | null>(null);
+
+  async function open(name: string, data: ArrayBuffer, sheet?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const book = await readXlsx(data);
+      const chosen = sheet ?? (book.sheets.includes(WORKBOOK_SHEET) ? WORKBOOK_SHEET : null);
+      if (!chosen) {
+        setPick({ name, sheets: book.sheets, read: book.read });
+        return;
+      }
+      setPick(null);
+      onImported(name, chosen, inputFromWorkbook(await book.read(chosen)));
+    } catch (e) {
+      setError(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadProject() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/Data/${encodeURIComponent(PROJECT_WORKBOOK)}`).catch(() => null);
+    if (!res?.ok) {
+      setBusy(false);
+      setError(`${PROJECT_WORKBOOK} could not be loaded from the dashboard.`);
+      return;
+    }
+    await open(PROJECT_WORKBOOK, await res.arrayBuffer());
+  }
+
+  const saved = current?.imported.saved;
+  const compare: [string, number | null | undefined, number | string | null | undefined, (x: number) => string][] =
+    current && result
+      ? [
+          ["NPV", result.npv, saved?.npv, (x) => `${fmt(x)} USD`],
+          ["IRR", result.irr, saved?.irr, (x) => `${fmt(x * 100)} %`],
+          ["DPP", result.dpp, saved?.dpp, (x) => `${x} years`],
+          ["BCR", result.bcr, saved?.bcr, (x) => fmt(x)],
+          ["BPP BESS", result.bppBess, saved?.bppBess, (x) => x.toFixed(4)],
+          ["BPP PLTGU", result.bppPltgu, saved?.bppPltgu, (x) => x.toFixed(4)],
+        ]
+      : [];
+  const same = (a: number | null | undefined, b: number | string | null | undefined) =>
+    typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : false;
+
+  return (
+    <Card
+      title="Workbook"
+      description={`Load the inputs (sheet "${WORKBOOK_SHEET}", cells C5–C48) from an Excel workbook. It is read in the browser; nothing is uploaded or stored.`}
+      aside={
+        <>
+          <Button size="sm" variant="accent" disabled={busy} onClick={loadProject}>
+            <FileSpreadsheet size={14} aria-hidden />
+            Load project workbook
+          </Button>
+          <label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-sm bg-background-100 px-3 text-[13px] text-button-14 shadow-border hover:bg-gray-100">
+            <Upload size={14} aria-hidden />
+            Upload .xlsx
+            <input
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              disabled={busy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (!file.name.toLowerCase().endsWith(".xlsx")) {
+                  setError(`${file.name}: choose an .xlsx workbook (Excel 2007 or newer).`);
+                  return;
+                }
+                await open(file.name, await file.arrayBuffer());
+              }}
+            />
+          </label>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-label-13">
+        {busy && <p className="text-gray-900">Reading the workbook…</p>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {pick && (
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              {pick.name} has no sheet &quot;{WORKBOOK_SHEET}&quot;. Sheet with the inputs:
+            </span>
+            <div className="w-56">
+              <Select
+                ariaLabel="Sheet"
+                placeholder="Choose sheet…"
+                value=""
+                options={pick.sheets.map((s) => ({ value: s, label: s }))}
+                onChange={async (sheet) => {
+                  setBusy(true);
+                  try {
+                    onImported(pick.name, sheet, inputFromWorkbook(await pick.read(sheet)));
+                    setPick(null);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            </div>
+          </div>
+        )}
+        {failed && (
+          <Notice tone="error">
+            <p className="font-medium">
+              {failed.name} (sheet {failed.sheet}) was not loaded: {failed.imported.issues.length} input cell
+              {failed.imported.issues.length === 1 ? "" : "s"} to fix
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {failed.imported.issues.map((i) => (
+                <li key={i}>{i}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+        {current && !failed && (
+          <>
+            <p>
+              Inputs loaded from <span className="font-medium">{current.name}</span> (sheet {current.sheet}). Results compared with the
+              values the workbook saved:
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {compare.map(([label, mine, theirs, show]) => (
+                <div key={label} className="flex items-center justify-between gap-3 rounded-md bg-background-200 px-3 py-2 shadow-border">
+                  <span className="text-gray-900">{label}</span>
+                  <span className={`text-right tabular-nums ${same(mine, theirs) ? "text-green-900" : "text-amber-900"}`}>
+                    {same(mine, theirs)
+                      ? `✓ ${show(mine as number)}`
+                      : `${typeof mine === "number" ? show(mine) : "—"} · workbook ${typeof theirs === "number" ? show(theirs) : (theirs ?? "—")}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {!busy && !error && !pick && !current && !failed && (
+          <p className="text-gray-900">The inputs below are the workbook defaults; load a workbook to use its values instead.</p>
+        )}
+      </div>
+    </Card>
   );
 }
 

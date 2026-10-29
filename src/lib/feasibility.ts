@@ -402,6 +402,79 @@ export function validateFeasibility(i: FeasibilityInput): string[] {
   return issues;
 }
 
+// ------------------------------------------------------------------ workbook import
+// Input cells of sheet "Cash Flow" in "Analisis Kelayakan BESS IP (28 OKTOBER 2026).xlsx".
+// Derived cells (C13, C23, C27, C28, C32, C44, C46) are recalculated here, never read.
+export const WORKBOOK_SHEET = "Cash Flow";
+export const WORKBOOK_CELLS: Record<keyof FeasibilityInput, string> = {
+  umur_proyek: "C5",
+  masa_depresiasi: "C6",
+  discount_rate: "C7",
+  pajak: "C8",
+  nilai_sisa: "C9",
+  kurs: "C10",
+  porsi_equity: "C12",
+  bunga_pinjaman: "C14",
+  tenor_capex: "C15",
+  tenor_repex: "C16",
+  kapasitas_mwh: "C18",
+  dod: "C19",
+  rte: "C20",
+  degradasi: "C21",
+  c_rate: "C22",
+  hari_operasi: "C24",
+  durasi_ls_jam: "C25",
+  siklus_per_hari: "C26",
+  periode_augmentasi: "C48",
+  unit_capex_energi: "C30",
+  unit_capex_daya: "C31",
+  unit_repex: "C33",
+  unit_opex: "C34",
+  eskalasi_opex: "C35",
+  unit_decex: "C36",
+  tarif_ls: "C38",
+  energy_sales: "C39",
+  harga_gas: "C41",
+  heat_rate: "C42",
+  eskalasi_gas: "C43",
+  om_variabel_usd_mwh: "C45",
+  demand_mwh: "C47",
+};
+// Inputs the workbook stores as fractions (0.10 = 10 %).
+export const FRACTION_INPUTS: (keyof FeasibilityInput)[] = [
+  "discount_rate", "pajak", "porsi_equity", "bunga_pinjaman", "dod", "rte", "degradasi", "eskalasi_opex", "energy_sales", "eskalasi_gas",
+];
+// Results the workbook saved, to show whether the website reproduces them.
+export const WORKBOOK_RESULTS = { npv: "C175", irr: "C176", dpp: "C177", bcr: "C178", bppBess: "C184", bppPltgu: "C185" } as const;
+
+export type WorkbookImport = {
+  input: Partial<FeasibilityInput>;
+  issues: string[];
+  saved: Partial<Record<keyof typeof WORKBOOK_RESULTS, number | string | null>>;
+};
+
+export function inputFromWorkbook(cells: Map<string, { value: number | string | null }>): WorkbookImport {
+  const input: Partial<FeasibilityInput> = {};
+  const issues: string[] = [];
+  for (const [key, ref] of Object.entries(WORKBOOK_CELLS) as [keyof FeasibilityInput, string][]) {
+    const v = cells.get(ref)?.value;
+    const label = FIELD_LABELS[key] ?? key;
+    if (typeof v !== "number" || !Number.isFinite(v)) {
+      issues.push(`${label} (cell ${ref}) is empty or not a number${v === undefined || v === null ? "" : `: "${v}"`}.`);
+      continue;
+    }
+    if (FRACTION_INPUTS.includes(key) && Math.abs(v) > 1) {
+      issues.push(`${label} (cell ${ref}) holds ${v}; the workbook uses fractions (0.10 = 10 %).`);
+      continue;
+    }
+    input[key] = v;
+  }
+  const saved = Object.fromEntries(
+    Object.entries(WORKBOOK_RESULTS).map(([k, ref]) => [k, cells.get(ref)?.value ?? null]),
+  ) as WorkbookImport["saved"];
+  return { input, issues, saved };
+}
+
 // Shown in the form and in messages.
 export const FIELD_LABELS: Partial<Record<keyof FeasibilityInput, string>> = {
   umur_proyek: "Project life",
