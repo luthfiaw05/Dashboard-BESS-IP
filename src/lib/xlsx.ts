@@ -2,7 +2,9 @@
 // (the value Excel last saved, and the formula text) without any library, in the browser or
 // in Node (DecompressionStream). Enough for the feasibility workbook; not a general parser.
 
-export type XlsxCell = { value: number | string | null; formula: string | null };
+// formula: the cell's own text; for a cell of a shared formula without its own text, `shared`
+// names the group (si) so the reader of the sheet can rebuild it from the group's first cell.
+export type XlsxCell = { value: number | string | boolean | null; formula: string | null; shared?: string; error?: boolean };
 
 async function inflate(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -78,11 +80,14 @@ export async function readXlsx(buffer: ArrayBuffer): Promise<{ sheets: string[];
         const type = attr(m[1], "t");
         const body = m[2] ?? "";
         const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
-        const f = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(body)?.[1];
-        let value: number | string | null = null;
-        if (v !== undefined) value = type === "s" ? (shared[Number(v)] ?? null) : type === "str" || type === "e" || type === "b" ? unescape(v) : Number(v);
+        const fm = /<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/.exec(body);
+        let value: number | string | boolean | null = null;
+        if (v !== undefined)
+          value =
+            type === "s" ? (shared[Number(v)] ?? null) : type === "b" ? v === "1" : type === "str" || type === "e" ? unescape(v) : Number(v);
         else if (type === "inlineStr") value = unescape([...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""));
-        cells.set(ref, { value, formula: f ? unescape(f) : null });
+        const si = fm && attr(fm[1], "t") === "shared" ? (attr(fm[1], "si") ?? undefined) : undefined;
+        cells.set(ref, { value, formula: fm?.[2] ? unescape(fm[2]) : null, shared: si, ...(type === "e" ? { error: true } : {}) });
       }
       return cells;
     },
