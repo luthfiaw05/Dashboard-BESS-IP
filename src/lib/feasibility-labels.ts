@@ -249,6 +249,11 @@ const LABELS: Record<string, string> = {
   "total cost of energy": "Total cost of energy",
   "npv (net present value) ": "NPV (net present value)",
   "data grafik arus kas": "Cash-flow chart data",
+  // Text results of formulas
+  "tidak konvergen": "No IRR (does not converge)",
+  "tidak terdefinisi (tanpa investasi)": "Undefined (no investment)",
+  "daya melebihi c-rate": "Power exceeds C-rate",
+  "pilih pltu atau grid": "Choose PLTU or grid",
   penghasilan: "Income",
   pengeluaran: "Expenditure",
 };

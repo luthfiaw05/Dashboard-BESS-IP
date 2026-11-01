@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, RotateCcw, Target, Upload } from "lucide-react";
 import { PfChart, SERIES } from "@/components/pf-chart";
-import { Button, Card, Field, Notice, NumInput, PageHeader, Segmented, Switch } from "@/components/ui";
+import { Button, Card, Notice, NumInput, PageHeader, Segmented, Switch } from "@/components/ui";
 import { XErr, type Scalar } from "@/lib/excel/engine";
 import { englishLabel, englishUnit } from "@/lib/feasibility-labels";
 import {
@@ -61,6 +61,8 @@ export default function FeasibilityPage() {
       try {
         saved = JSON.parse(localStorage.getItem(STORAGE_PREFIX + name) ?? "{}");
       } catch {}
+      // Saved values equal to the workbook's are not changes.
+      for (const [addr, v] of Object.entries(saved)) if (sameValue(m.engine.get(INPUT_SHEET, addr), v)) delete saved[addr];
       setModel(m);
       setOverrides(saved);
       setSection(m.inputs.find((r) => r.kind === "section")?.no ?? "");
@@ -101,6 +103,9 @@ export default function FeasibilityPage() {
     if (!model) return null;
     const engine = model.engine;
     engine.reset();
+    // The workbook's own value of each input, for "changed" marks and per-field reset.
+    const original = new Map<string, Scalar>();
+    for (const r of model.inputs) if (r.kind === "field" && !r.calculated) original.set(r.addr, engine.get(INPUT_SHEET, r.addr));
     for (const [addr, v] of Object.entries(overrides)) engine.set(INPUT_SHEET, addr, v);
     const input = (addr: string) => engine.get(INPUT_SHEET, addr);
     const summary = (s: Scenario, row: number) => engine.get(SUMMARY_SHEET, `${s.column}${row}`);
@@ -111,10 +116,22 @@ export default function FeasibilityPage() {
       const series = (label: string) => (table.find((r) => r.label.toUpperCase() === label)?.values ?? []).map(num);
       return { ...s, table, series };
     });
-    return { input, summary, scenarios };
+    return { input, summary, scenarios, original };
   }, [model, overrides]);
 
-  const setInput = (addr: string, v: Scalar) => setOverrides((o) => ({ ...o, [addr]: v }));
+  const setInput = (addr: string, v: Scalar) =>
+    setOverrides((o) => {
+      const next = { ...o, [addr]: v };
+      // Back at the workbook's value: no longer a change.
+      if (view && sameValue(view.original.get(addr) ?? null, v)) delete next[addr];
+      return next;
+    });
+  const resetInput = (addr: string) =>
+    setOverrides((o) => {
+      const next = { ...o };
+      delete next[addr];
+      return next;
+    });
   const changed = Object.keys(overrides).length;
 
   const kpi = (pattern: RegExp) => (model ? summaryRow(model, pattern) : undefined);
@@ -129,7 +146,9 @@ export default function FeasibilityPage() {
   const resultRows = new Set(results.map((r) => r.row?.row));
 
   const sections = model?.inputs.filter((r): r is Extract<InputRow, { kind: "section" }> => r.kind === "section") ?? [];
-  const shown = model?.inputs.filter((r) => r.kind !== "section" && (r.no === section || r.no.startsWith(`${section}.`))) ?? [];
+  const changedIn = (no: string) =>
+    model?.inputs.filter((r) => r.kind === "field" && r.no.startsWith(`${no}.`) && r.addr in overrides).length ?? 0;
+  const layout = model ? sectionLayout(model.inputs, section) : null;
 
   const table = view?.scenarios[tableScenario];
   const exportCsv = () => {
@@ -309,42 +328,91 @@ export default function FeasibilityPage() {
       {model && view && (
         <>
           {/* 2 Inputs; calculated values sit read-only next to the inputs they come from */}
-          <Card
-            title="Inputs"
-            description={changed ? `${changed} changed from the workbook (saved in this browser).` : "Values from the workbook. Percentages in percent."}
-            aside={
+          {/* Not a Card: its overflow-hidden would stop the side panel from staying in view. */}
+          <section className="rounded-md border border-gray-alpha-400 bg-background-100">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-alpha-400 px-5 py-4">
+              <div>
+                <h3 className="text-heading-16">Inputs</h3>
+                <p className="mt-0.5 text-label-13 text-gray-900">
+                  {changed
+                    ? `${changed} value${changed === 1 ? "" : "s"} changed from the workbook (kept in this browser). Changed values are highlighted.`
+                    : "Values from the workbook. Type to change; results update at once. Percentages in percent."}
+                </p>
+              </div>
               <Button size="sm" disabled={!changed} onClick={() => setOverrides({})}>
                 <RotateCcw size={14} aria-hidden />
-                Reset
+                Reset all
               </Button>
-            }
-          >
-            <div className="flex flex-col gap-5">
-              <div className="-mx-1 overflow-x-auto px-1 pb-1">
-                <Segmented
-                  ariaLabel="Input section"
-                  value={section}
-                  options={sections.map((s) => ({ value: s.no, label: sectionName(s.label), title: englishLabel(s.label) }))}
-                  onChange={setSection}
-                />
-              </div>
-              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                {shown.map((r) =>
-                  r.kind === "field" ? (
-                    r.calculated ? (
-                      <Calculated key={r.addr} field={r} value={view.input(r.addr)} />
-                    ) : (
-                      <InputControl key={r.addr} field={r} value={view.input(r.addr)} changed={r.addr in overrides} onChange={(v) => setInput(r.addr, v)} />
-                    )
-                  ) : (
-                    <p key={r.no} className="col-span-full mt-2 border-b border-gray-alpha-400 pb-1 text-heading-14 first:mt-0">
-                      {englishLabel(r.label)}
-                    </p>
-                  ),
+            </div>
+            <div className="grid lg:grid-cols-[230px_minmax(0,1fr)]">
+              <aside className="border-b border-gray-alpha-400 p-3 lg:border-r lg:border-b-0">
+                <div className="flex flex-col gap-4 lg:sticky lg:top-4">
+                  <nav aria-label="Input sections" className="flex flex-wrap gap-1 lg:flex-col">
+                    {sections.map((s) => {
+                      const n = changedIn(s.no);
+                      const active = s.no === section;
+                      return (
+                        <button
+                          key={s.no}
+                          type="button"
+                          aria-current={active}
+                          onClick={() => setSection(s.no)}
+                          className={`flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-label-13 transition-colors ${
+                            active ? "bg-blue-100 font-medium text-blue-900" : "text-gray-1000 hover:bg-gray-100"
+                          }`}
+                        >
+                          <span className="w-4 shrink-0 text-gray-900 tabular-nums">{s.no}</span>
+                          <span className="flex-1">{englishLabel(s.label)}</span>
+                          {n > 0 && <span className="rounded-full bg-blue-700 px-1.5 text-label-12 text-white tabular-nums">{n}</span>}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                  <div className="hidden flex-col gap-2 rounded-md bg-background-200 p-3 shadow-border lg:flex">
+                    <p className="text-label-12 font-medium text-gray-900">Live result</p>
+                    {view.scenarios.map((s, i) => {
+                      const npv = rowNpv ? num(view.summary(s, rowNpv.row)) : Number.NaN;
+                      const irr = results[1].row ? view.summary(s, results[1].row.row) : null;
+                      return (
+                        <div key={s.sheet} className="flex flex-col text-label-12">
+                          <span className="flex items-center gap-1.5 text-gray-900">
+                            <span aria-hidden className="size-2 rounded-full" style={{ background: SCENARIO_COLORS[i] }} />
+                            {englishLabel(s.name)}
+                          </span>
+                          <span className={`text-label-14 font-medium tabular-nums ${Math.abs(npv) < 0.5 ? "" : npv > 0 ? "text-green-900" : "text-amber-900"}`}>
+                            NPV {money(Math.abs(npv) < 0.5 ? 0 : npv)} USD
+                          </span>
+                          <span className="tabular-nums text-gray-900">
+                            IRR {show(irr, "%")}
+                            {typeof irr === "number" ? " %" : ""}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </aside>
+              <div className="min-w-0 p-5">
+                {layout && (
+                  <div className="flex flex-col gap-5">
+                    {layout.loose.length > 0 && (
+                      <InputTable
+                        columns={["Value"]}
+                        blocks={layout.loose.map((f) => ({ kind: "field" as const, label: f.label, unit: f.unit, cells: [f] }))}
+                        view={view}
+                        overrides={overrides}
+                        onChange={setInput}
+                        onReset={resetInput}
+                      />
+                    )}
+                    {layout.blocks.length > 0 && (
+                      <InputTable columns={layout.columns} blocks={layout.blocks} view={view} overrides={overrides} onChange={setInput} onReset={resetInput} />
+                    )}
+                  </div>
                 )}
               </div>
             </div>
-          </Card>
+          </section>
 
           {/* 3 Cash flow */}
           <PfChart
@@ -439,58 +507,185 @@ export default function FeasibilityPage() {
   );
 }
 
-function InputControl({ field, value, changed, onChange }: { field: InputField; value: Scalar; changed: boolean; onChange: (v: Scalar) => void }) {
-  const label = englishLabel(field.label);
-  const unit = englishUnit(field.unit);
-  const help = changed ? "Changed from the workbook" : undefined;
-  if (field.type === "toggle")
-    return (
-      <Field label={label} param={`${INPUT_SHEET}!${field.addr}`} help={help}>
-        <Switch label={label} text={value === "ON" ? "On" : "Off"} checked={value === "ON"} onChange={(on) => onChange(on ? "ON" : "OFF")} />
-      </Field>
+type Block = { kind: "heading"; label: string } | { kind: "field"; label: string; unit: string; cells: (InputField | null)[] };
+
+// One section of 1_Input as a table. When the section repeats the same items per plant
+// (e.g. 9.1 Suralaya, 9.2 Labuan), the plants become columns side by side.
+function sectionLayout(inputs: InputRow[], section: string): { loose: InputField[]; columns: string[]; blocks: Block[] } {
+  const rows = inputs.filter((r) => r.no.startsWith(`${section}.`));
+  const groups = rows.filter((r) => r.kind === "group" && /^\d+\.\d+$/.test(r.no));
+  const under = (g: InputRow) => rows.filter((r) => r.no.startsWith(`${g.no}.`));
+  const signature = (g: InputRow) =>
+    under(g)
+      .map((r) => `${r.no.slice(g.no.length)}|${r.kind}|${r.kind === "field" ? r.label.trim().toLowerCase() : ""}`)
+      .join(";");
+  const matrix = groups.length >= 2 && groups.every((g) => under(g).length > 0 && signature(g) === signature(groups[0]));
+  if (!matrix) {
+    const blocks: Block[] = rows.map((r) =>
+      r.kind === "field" ? { kind: "field", label: r.label, unit: r.unit, cells: [r] } : { kind: "heading", label: r.label },
     );
-  if (field.type === "choice" && field.options)
-    return (
-      <Field label={label} param={`${INPUT_SHEET}!${field.addr}`} help={help}>
-        <Segmented
-          ariaLabel={label}
-          value={typeof value === "string" ? value.toUpperCase() : ""}
-          options={field.options.map((o) => ({ value: o, label: o === "GRID" ? "Grid" : o }))}
-          onChange={onChange}
-        />
-      </Field>
-    );
-  const pct = field.type === "percent";
-  const n = typeof value === "number" ? value : null;
-  return (
-    <Field label={label} param={`${INPUT_SHEET}!${field.addr}`} unit={unit} help={help}>
-      <NumInput ariaLabel={label} value={n === null ? null : pct ? round12(n * 100) : n} step="any" onChange={(v) => onChange(v === null ? null : pct ? v / 100 : v)} />
-    </Field>
+    return { loose: [], columns: ["Value"], blocks };
+  }
+  const loose = rows.filter((r): r is InputField => r.kind === "field" && !groups.some((g) => r.no.startsWith(`${g.no}.`)));
+  const columns = groups.map((g) => g.label);
+  const per = groups.map(under);
+  const blocks: Block[] = per[0].map((r, i) =>
+    r.kind === "field"
+      ? { kind: "field", label: r.label, unit: r.unit, cells: per.map((list) => (list[i]?.kind === "field" ? (list[i] as InputField) : null)) }
+      : { kind: "heading", label: r.label },
   );
+  return { loose, columns, blocks };
 }
 
-// A value the workbook calculates from the inputs: shown, not edited.
-function Calculated({ field, value }: { field: InputField; value: Scalar }) {
-  const check = typeof value === "string" && field.unit.trim() === "-";
+function InputTable({
+  columns,
+  blocks,
+  view,
+  overrides,
+  onChange,
+  onReset,
+}: {
+  columns: string[];
+  blocks: Block[];
+  view: { input: (addr: string) => Scalar; original: Map<string, Scalar> };
+  overrides: Overrides;
+  onChange: (addr: string, v: Scalar) => void;
+  onReset: (addr: string) => void;
+}) {
+  const single = columns.length === 1;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" title={`${INPUT_SHEET}!${field.addr} (calculated)`}>
-      <span className="truncate text-label-13 text-gray-900">{englishLabel(field.label)}</span>
-      <span
-        className={`flex h-9 items-center rounded-sm bg-background-200 px-3 text-label-14 tabular-nums ${
-          check ? (value === "OK" ? "text-green-900" : "text-amber-900") : value instanceof XErr ? "text-red-900" : ""
-        }`}
-      >
-        {show(value, field.unit)}
-        {!check && <span className="ml-auto pl-2 text-label-12 text-gray-900">{englishUnit(field.unit)} · calculated</span>}
-      </span>
+    <div className="overflow-x-auto rounded-md shadow-border">
+      <table className="w-full text-label-13">
+        {!single && (
+          <thead className="bg-background-200 text-gray-900">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Item</th>
+              {columns.map((c) => (
+                <th key={c} className="min-w-44 px-3 py-2 text-left font-medium text-gray-1000">
+                  {englishLabel(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {blocks.map((b, i) =>
+            b.kind === "heading" ? (
+              <tr key={i} className="border-t border-gray-alpha-400 bg-background-200/60 first:border-t-0">
+                <td colSpan={single ? 2 : 1} className="px-3 py-1.5 text-label-12 font-medium tracking-wide text-gray-900 uppercase">
+                  {englishLabel(b.label)}
+                </td>
+                {/* Plant names again on each heading, as the table header scrolls away. */}
+                {!single &&
+                  columns.map((c) => (
+                    <td key={c} className="truncate px-3 py-1.5 text-label-12 text-gray-900">
+                      {englishLabel(c)}
+                    </td>
+                  ))}
+              </tr>
+            ) : (
+              <tr key={i} className="border-t border-gray-alpha-400 first:border-t-0">
+                <td className="px-3 py-1.5">
+                  <span className={b.cells.every((c) => c?.calculated) ? "text-gray-900" : ""}>{englishLabel(b.label)}</span>
+                  {englishUnit(b.unit) && <span className="ml-1.5 text-label-12 text-gray-900">{englishUnit(b.unit)}</span>}
+                </td>
+                {b.cells.map((f, j) => (
+                  <td key={j} className={`px-3 py-1.5 ${single ? "w-64" : ""}`}>
+                    {f && (
+                      <InputCell
+                        field={f}
+                        value={view.input(f.addr)}
+                        original={view.original.get(f.addr) ?? null}
+                        changed={f.addr in overrides}
+                        onChange={(v) => onChange(f.addr, v)}
+                        onReset={() => onReset(f.addr)}
+                      />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-// Short section names for the section switcher.
-function sectionName(label: string) {
-  const en = englishLabel(label);
-  return en.length > 22 ? `${en.slice(0, 20).trimEnd()}…` : en;
+function InputCell({
+  field,
+  value,
+  original,
+  changed,
+  onChange,
+  onReset,
+}: {
+  field: InputField;
+  value: Scalar;
+  original: Scalar;
+  changed: boolean;
+  onChange: (v: Scalar) => void;
+  onReset: () => void;
+}) {
+  const label = englishLabel(field.label);
+  const ref = `${INPUT_SHEET}!${field.addr}`;
+  if (field.calculated) {
+    const check = typeof value === "string" && field.unit.trim() === "-";
+    return (
+      <span
+        title={`${ref} · calculated by the workbook`}
+        className={`block px-2.5 text-right tabular-nums ${
+          check ? (value === "OK" ? "text-green-900" : "text-amber-900") : value instanceof XErr ? "text-red-900" : "text-gray-900"
+        }`}
+      >
+        {show(value, field.unit)}
+      </span>
+    );
+  }
+  const reset = changed && (
+    <button
+      type="button"
+      title={`Back to the workbook value: ${show(original, field.unit)}`}
+      aria-label={`Reset ${label}`}
+      onClick={onReset}
+      className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-blue-900 hover:bg-blue-100"
+    >
+      <RotateCcw size={13} aria-hidden />
+    </button>
+  );
+  let control: React.ReactNode;
+  if (field.type === "toggle")
+    control = <Switch label={label} text={value === "ON" ? "On" : "Off"} param={ref} checked={value === "ON"} onChange={(on) => onChange(on ? "ON" : "OFF")} />;
+  else if (field.type === "choice" && field.options)
+    control = (
+      <Segmented
+        ariaLabel={label}
+        value={typeof value === "string" ? value.toUpperCase() : ""}
+        options={field.options.map((o) => ({ value: o, label: o === "GRID" ? "Grid" : o }))}
+        onChange={onChange}
+      />
+    );
+  else {
+    const pct = field.type === "percent";
+    const n = typeof value === "number" ? value : null;
+    control = (
+      <div className={`flex-1 rounded-sm [&_input]:text-right ${changed ? "[&_input]:bg-blue-100 [&_input]:font-medium" : ""}`} title={ref}>
+        <NumInput ariaLabel={label} value={n === null ? null : pct ? round12(n * 100) : round12(n)} step="any" onChange={(v) => onChange(v === null ? null : pct ? v / 100 : v)} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {control}
+      {reset || <span className="size-7 shrink-0" />}
+    </div>
+  );
+}
+
+// Same value, allowing for percent round-trips (6.5 / 100 vs 0.065).
+function sameValue(a: Scalar, b: Scalar) {
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a));
+  return a === b;
 }
 
 const num = (v: Scalar) => (typeof v === "number" ? v : Number.NaN);
@@ -502,7 +697,7 @@ function show(v: Scalar, unit: string): string {
   if (v === null) return "—";
   if (v instanceof XErr) return v.code;
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  if (typeof v === "string") return v === "ON" ? "On" : v === "OFF" ? "Off" : v;
+  if (typeof v === "string") return v === "ON" ? "On" : v === "OFF" ? "Off" : englishLabel(v);
   const u = unit.trim();
   if (u.startsWith("%")) return fmt(round12(v * 100));
   if (/USD\/kWh/i.test(u)) return v.toFixed(4);
