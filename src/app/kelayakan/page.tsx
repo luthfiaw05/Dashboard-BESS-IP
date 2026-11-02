@@ -631,15 +631,25 @@ function InputCell({
   const ref = `${INPUT_SHEET}!${field.addr}`;
   if (field.calculated) {
     const check = typeof value === "string" && field.unit.trim() === "-";
+    // Same box geometry as an input (and the reset slot beside it) so values line up.
     return (
-      <span
-        title={`${ref} · calculated by the workbook`}
-        className={`block px-2.5 text-right tabular-nums ${
-          check ? (value === "OK" ? "text-green-900" : "text-amber-900") : value instanceof XErr ? "text-red-900" : "text-gray-900"
-        }`}
-      >
-        {show(value, field.unit)}
-      </span>
+      <div className="flex items-center justify-end gap-1">
+        <span
+          title={`${ref} · calculated by the workbook`}
+          className={`flex h-8 flex-1 items-center justify-end rounded-sm px-2.5 text-label-13 tabular-nums ${
+            check
+              ? value === "OK"
+                ? "font-medium text-green-900"
+                : "font-medium text-amber-900"
+              : value instanceof XErr
+                ? "text-red-900"
+                : "text-gray-900"
+          }`}
+        >
+          {show(value, field.unit)}
+        </span>
+        <span className="size-7 shrink-0" />
+      </div>
     );
   }
   const reset = changed && (
