@@ -25,7 +25,8 @@ export type InputHeading = { kind: "section"; no: string; label: string } | { ki
 export type InputRow = InputHeading | InputField;
 
 export type SummaryRow = { no: string; label: string; unit: string; row: number; heading: boolean };
-export type Scenario = { column: string; name: string; site: string; sheet: string; tariffAddr: string | null };
+export type Tariff = { addr: string; label: string; unit: string }; // an input cell of 1_Input
+export type Scenario = { column: string; name: string; site: string; sheet: string; tariffAddr: string | null; tariffs: Tariff[] };
 export type YearRow = { row: number; no: string; label: string; unit: string; total: string | null };
 
 export type FeasibilityModel = {
@@ -104,14 +105,22 @@ export async function openFeasibilityWorkbook(buffer: ArrayBuffer, name: string)
     if (!/skenario|scenario/i.test(title)) break;
     const sheet = scenarioSheets[scenarios.length];
     if (!sheet) break;
-    // The energy tariff this scenario sells at: the input referenced by its tariff row.
+    // The tariffs this scenario earns from (rows "TARIF …" of its sheet), each being the
+    // 1_Input cell its year-1 formula refers to. In sheet order: energy, smoothing, black start.
+    const tariffs: Tariff[] = [];
     let tariffAddr: string | null = null;
-    for (const [addr, cell] of data.get(sheet) ?? []) {
-      if (!addr.startsWith("B") || !/tarif jual energi/i.test(text(cell.value))) continue;
-      const f = raw(sheet, `E${parseAddress(addr).row}`)?.formula ?? "";
-      tariffAddr = /'?1_Input'?!\$?D\$?(\d+)/.exec(f)?.[1] ? `D${/'?1_Input'?!\$?D\$?(\d+)/.exec(f)![1]}` : null;
+    const tariffRows = [...(data.get(sheet) ?? [])]
+      .filter(([addr, cell]) => addr.startsWith("B") && /^tarif/i.test(text(cell.value)))
+      .map(([addr, cell]) => ({ row: parseAddress(addr).row, label: text(cell.value) }))
+      .sort((a, b) => a.row - b.row);
+    for (const t of tariffRows) {
+      const ref = /'?1_Input'?!\$?D\$?(\d+)/.exec(raw(sheet, `E${t.row}`)?.formula ?? "")?.[1];
+      if (!ref || tariffs.some((x) => x.addr === `D${ref}`)) continue;
+      const field = inputs.find((r): r is InputField => r.kind === "field" && r.addr === `D${ref}`);
+      tariffs.push({ addr: `D${ref}`, label: field?.label ?? t.label, unit: field?.unit ?? "" });
+      if (/tarif jual energi/i.test(t.label)) tariffAddr = `D${ref}`;
     }
-    scenarios.push({ column: col, name: title, site: text(raw(SUMMARY_SHEET, `${col}3`)?.value ?? null), sheet, tariffAddr });
+    scenarios.push({ column: col, name: title, site: text(raw(SUMMARY_SHEET, `${col}3`)?.value ?? null), sheet, tariffAddr, tariffs });
   }
   const summary: SummaryRow[] = [];
   for (const r of rowsOf(data, SUMMARY_SHEET)) {
@@ -188,35 +197,70 @@ export function summaryRow(model: FeasibilityModel, pattern: RegExp): SummaryRow
   return model.summary.find((r) => pattern.test(r.label));
 }
 
-// Tariff at which the scenario's NPV is zero (the workbook's Goal Seek), by bisection.
-// Restores the current tariff afterwards; returns null when NPV does not cross zero.
+// Goal Seek: the value (≥ 0) of input `addr` at which `measure` equals `target`.
+// Brackets from 0 upward (doubling), then bisects. The input's current value is restored
+// afterwards. Returns null when no value up to a very large bound reaches the target
+// (for example a tariff of a service that is switched off).
+export function solveInput(model: FeasibilityModel, addr: string, measure: () => number, target: number, tolerance = 0): number | null {
+  const engine = model.engine;
+  const before = engine.get(INPUT_SHEET, addr);
+  const f = (x: number) => {
+    engine.set(INPUT_SHEET, addr, x);
+    return measure() - target;
+  };
+  try {
+    let lo = 0;
+    let flo = f(lo);
+    if (flo === 0) return 0;
+    let hi = Math.max(1, typeof before === "number" ? Math.abs(before) * 2 : 1);
+    let fhi = f(hi);
+    for (let i = 0; i < 60 && !Number.isNaN(fhi) && Math.sign(fhi) === Math.sign(flo); i++) {
+      lo = hi;
+      flo = fhi;
+      hi *= 2;
+      fhi = f(hi);
+    }
+    if (Number.isNaN(flo) || Number.isNaN(fhi) || Math.sign(flo) === Math.sign(fhi)) return null;
+    for (let i = 0; i < 200 && hi - lo > 1e-14 * hi; i++) {
+      const mid = (lo + hi) / 2;
+      const fm = f(mid);
+      if (Math.abs(fm) <= tolerance) return mid;
+      if (Number.isNaN(fm)) return null;
+      if (Math.sign(fm) === Math.sign(flo)) {
+        lo = mid;
+        flo = fm;
+      } else hi = mid;
+    }
+    return (lo + hi) / 2;
+  } finally {
+    engine.set(INPUT_SHEET, addr, before);
+  }
+}
+
+// The scenario's IRR as a number; no IRR (all cash flows of one sign) counts as −∞,
+// i.e. "below any target", which is what a too-low tariff produces.
+export function irrOf(model: FeasibilityModel, scenario: Scenario): number {
+  const row = summaryRow(model, /^irr/i);
+  const v = row ? model.engine.get(SUMMARY_SHEET, `${scenario.column}${row.row}`) : null;
+  return typeof v === "number" ? v : Number.NEGATIVE_INFINITY;
+}
+
+// Tariff `addr` at which the scenario reaches IRR = `target` (a fraction, 0.12 = 12 %).
+export function tariffForIrr(model: FeasibilityModel, scenario: Scenario, addr: string, target: number): number | null {
+  return solveInput(model, addr, () => irrOf(model, scenario), target, 1e-10);
+}
+
+// Load-shifting tariff at which the scenario's NPV is zero (the workbook's Goal Seek).
 export function breakEvenTariff(model: FeasibilityModel, scenario: Scenario): number | null {
   const npvRow = summaryRow(model, /^npv/i);
   if (!scenario.tariffAddr || !npvRow) return null;
-  const engine = model.engine;
-  const before = engine.get(INPUT_SHEET, scenario.tariffAddr);
-  const npvAt = (t: number) => {
-    engine.set(INPUT_SHEET, scenario.tariffAddr!, t);
-    const v = engine.get(SUMMARY_SHEET, `${scenario.column}${npvRow.row}`);
-    return typeof v === "number" ? v : Number.NaN;
-  };
-  let lo = 0;
-  let hi = 5;
-  let flo = npvAt(lo);
-  const fhi = npvAt(hi);
-  let answer: number | null = null;
-  if (Number.isFinite(flo) && Number.isFinite(fhi) && flo * fhi <= 0) {
-    for (let i = 0; i < 100 && hi - lo > 1e-15; i++) {
-      const mid = (lo + hi) / 2;
-      const fm = npvAt(mid);
-      if (flo * fm <= 0) hi = mid;
-      else {
-        lo = mid;
-        flo = fm;
-      }
-    }
-    answer = (lo + hi) / 2;
-  }
-  engine.set(INPUT_SHEET, scenario.tariffAddr, before);
-  return answer;
+  return solveInput(
+    model,
+    scenario.tariffAddr,
+    () => {
+      const v = model.engine.get(SUMMARY_SHEET, `${scenario.column}${npvRow.row}`);
+      return typeof v === "number" ? v : Number.NaN;
+    },
+    0,
+  );
 }

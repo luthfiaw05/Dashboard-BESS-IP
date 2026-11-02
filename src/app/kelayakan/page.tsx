@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, RotateCcw, Target, Upload } from "lucide-react";
 import { PfChart, SERIES } from "@/components/pf-chart";
-import { Button, Card, Notice, NumInput, PageHeader, Segmented, Switch } from "@/components/ui";
+import { Button, Card, Field, Notice, NumInput, PageHeader, Segmented, Switch } from "@/components/ui";
 import { XErr, type Scalar } from "@/lib/excel/engine";
 import { englishLabel, englishUnit } from "@/lib/feasibility-labels";
 import {
   INPUT_SHEET,
   SUMMARY_SHEET,
-  breakEvenTariff,
+  tariffForIrr,
   openFeasibilityWorkbook,
   summaryRow,
   yearRows,
@@ -144,6 +144,8 @@ export default function FeasibilityPage() {
     { label: "Cost of energy (A–E)", row: kpi(/^total cost of energy \(a/i), unit: "USD/kWh", show: (v: Scalar) => show(v, "USD/kWh") },
   ];
   const resultRows = new Set(results.map((r) => r.row?.row));
+  const discountField = model?.inputs.find((r): r is InputField => r.kind === "field" && /discount rate/i.test(r.label));
+  const discount = view && discountField ? num(view.input(discountField.addr)) : Number.NaN;
 
   const sections = model?.inputs.filter((r): r is Extract<InputRow, { kind: "section" }> => r.kind === "section") ?? [];
   const changedIn = (no: string) =>
@@ -262,33 +264,21 @@ export default function FeasibilityPage() {
                     </tr>
                   ) : null,
                 )}
-                <tr className="border-t border-gray-alpha-400">
-                  <td className={td}>
-                    Load-shifting tariff <span className="text-gray-900">(USD/kWh)</span>
-                  </td>
-                  {view.scenarios.map((s) => (
-                    <td key={s.sheet} className={`${td} text-right`}>
-                      <span className="inline-flex items-center gap-2">
-                        {s.tariffAddr ? num(view.input(s.tariffAddr)).toFixed(4) : "—"}
-                        {s.tariffAddr && (
-                          <button
-                            type="button"
-                            title="Set the tariff at which NPV = 0"
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 text-label-12 text-blue-900 hover:bg-blue-100"
-                            onClick={() => {
-                              const t = breakEvenTariff(model, s);
-                              if (t !== null) setInput(s.tariffAddr!, t);
-                              else setError(`${englishLabel(s.name)}: no tariff between 0 and 5 USD/kWh gives NPV = 0.`);
-                            }}
-                          >
-                            <Target size={12} aria-hidden />
-                            Break-even
-                          </button>
-                        )}
-                      </span>
+                {(view.scenarios[0]?.tariffs ?? []).map((t, k) => (
+                  <tr key={t.addr} className="border-t border-gray-alpha-400">
+                    <td className={td}>
+                      {englishLabel(t.label)} <span className="text-gray-900">({englishUnit(t.unit)})</span>
                     </td>
-                  ))}
-                </tr>
+                    {view.scenarios.map((s) => {
+                      const st = s.tariffs[k];
+                      return (
+                        <td key={s.sheet} className={`${td} text-right`}>
+                          {st ? show(view.input(st.addr), st.unit) : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
                 {fullSummary &&
                   model.summary
                     .filter((r) => !resultRows.has(r.row))
@@ -324,6 +314,16 @@ export default function FeasibilityPage() {
           <div className="p-5 text-label-13 text-gray-900">{busy ? "Reading the workbook…" : "Load a workbook to see results."}</div>
         )}
       </Card>
+
+      {model && view && (
+        <TariffSolver
+          model={model}
+          scenarios={view.scenarios}
+          input={view.input}
+          discount={discount}
+          onApply={(values) => setOverrides((o) => ({ ...o, ...values }))}
+        />
+      )}
 
       {model && view && (
         <>
@@ -507,7 +507,110 @@ export default function FeasibilityPage() {
   );
 }
 
-type Block = { kind: "heading"; label: string } | { kind: "field"; label: string; unit: string; cells: (InputField | null)[] };
+// Goal Seek on IRR: finds the tariff of one BESS service that gives the target IRR, per
+// scenario, and writes it to the inputs (so it can be reset like any other change).
+function TariffSolver({
+  model,
+  scenarios,
+  input,
+  discount,
+  onApply,
+}: {
+  model: FeasibilityModel;
+  scenarios: Scenario[];
+  input: (addr: string) => Scalar;
+  discount: number;
+  onApply: (values: Overrides) => void;
+}) {
+  const [target, setTarget] = useState<number | null>(null);
+  const [which, setWhich] = useState("all");
+  const [k, setK] = useState("0");
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState<{ ok: boolean; text: string }[]>([]);
+  const goal = target ?? (Number.isFinite(discount) ? round12(discount * 100) : 10);
+  const kinds = scenarios[0]?.tariffs ?? [];
+  if (!kinds.length) return null;
+  const short = (label: string) => englishLabel(label).replace(/\s+(energy|availability)\s+tariff$/i, "");
+
+  const solve = () => {
+    setBusy(true);
+    setMessages([]);
+    // Let "Solving…" paint before the (synchronous) recalculations.
+    setTimeout(() => {
+      const values: Overrides = {};
+      const out: { ok: boolean; text: string }[] = [];
+      const chosen = which === "all" ? scenarios : [scenarios[Number(which)]];
+      for (const s of chosen) {
+        const t = s.tariffs[Number(k)];
+        if (!t) continue;
+        const was = input(t.addr);
+        const x = tariffForIrr(model, s, t.addr, goal / 100);
+        const name = `${englishLabel(s.name)} (${s.site})`;
+        if (x === null)
+          out.push({ ok: false, text: `${name}: no ${short(t.label).toLowerCase()} tariff reaches IRR ${fmt(goal)} % — is this service switched on?` });
+        else {
+          values[t.addr] = x;
+          out.push({
+            ok: true,
+            text: `${name}: ${englishLabel(t.label).toLowerCase()} ${show(x, t.unit)} ${englishUnit(t.unit)} (was ${show(was, t.unit)}) → IRR ${fmt(goal)} %`,
+          });
+        }
+      }
+      if (Object.keys(values).length) onApply(values);
+      setMessages(out);
+      setBusy(false);
+    }, 20);
+  };
+
+  return (
+    <Card
+      title="Target IRR"
+      description="Finds the tariff of one BESS service that gives the IRR you want (like Excel's Goal Seek). The other inputs stay as they are; the tariff found is written to the inputs."
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="w-40">
+            <Field label="Target IRR" unit="%">
+              <NumInput ariaLabel="Target IRR" value={goal} onChange={(v) => setTarget(v)} />
+            </Field>
+          </div>
+          <Field label="Tariff to change">
+            <Segmented ariaLabel="Tariff to change" value={k} options={kinds.map((t, i) => ({ value: String(i), label: short(t.label), title: englishLabel(t.label) }))} onChange={setK} />
+          </Field>
+          {scenarios.length > 1 && (
+            <Field label="Scenario">
+              <Segmented
+                ariaLabel="Scenario"
+                value={which}
+                options={[{ value: "all", label: "All" }, ...scenarios.map((s, i) => ({ value: String(i), label: englishLabel(s.name), title: s.site }))]}
+                onChange={setWhich}
+              />
+            </Field>
+          )}
+          <Button variant="accent" disabled={busy || !Number.isFinite(goal)} onClick={solve}>
+            <Target size={14} aria-hidden />
+            {busy ? "Solving…" : "Solve"}
+          </Button>
+        </div>
+        {Number.isFinite(discount) && Math.abs(goal - discount * 100) < 1e-9 && (
+          <p className="text-label-12 text-gray-900">IRR equal to the discount rate is break-even (NPV = 0).</p>
+        )}
+        {messages.length > 0 && (
+          <ul className="flex flex-col gap-1 text-label-13">
+            {messages.map((m) => (
+              <li key={m.text} className={m.ok ? "text-green-900" : "text-amber-900"}>
+                {m.ok ? "✓ " : "⚠ "}
+                {m.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+type Block ={ kind: "heading"; label: string } | { kind: "field"; label: string; unit: string; cells: (InputField | null)[] };
 
 // One section of 1_Input as a table. When the section repeats the same items per plant
 // (e.g. 9.1 Suralaya, 9.2 Labuan), the plants become columns side by side.
