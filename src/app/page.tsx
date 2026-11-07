@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import { useAppState } from "@/components/app-state";
-import { DispatchMixChart } from "@/components/dispatch-mix-chart";
+import { DispatchMixChart, typicalDayLabel } from "@/components/dispatch-mix-chart";
 import { Card, EmptyState, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
 import { errorText, type ResultSet, type RunResults } from "@/lib/api";
 import { loadResults, useRunList } from "@/lib/cloud";
@@ -105,7 +105,7 @@ export default function ResultsPage() {
               rows={current.data.cost_comparison}
             />
           ) : null}
-          <ResultTable table={base.table} />
+          <ResultTable table={base.table} typical={typicalDayLabel(base)} />
           {current?.data && current.data.sensitivity.length > 0 && <SensitivityTable data={current.data} />}
         </>
       ) : (
@@ -187,8 +187,16 @@ function ComparisonTable({
   );
 }
 
-function ResultTable({ table }: { table: ResultSet["table"] }) {
-  const groups = ["Run", "Input", "Output", "Cost"].map((c) => ({ c, rows: table.filter((r) => r.Category === c) }));
+function ResultTable({ table, typical }: { table: ResultSet["table"]; typical: string | null }) {
+  // A typical-day run is stamped 1 Jan 2000 by the model; show the clock times only.
+  const shown = typical
+    ? table.map((r) =>
+        r.Item === "Simulation period"
+          ? { ...r, Value: `${typical}, ${r.Value.replace(/\d{2} \w{3} \d{4} /g, "")}` }
+          : r,
+      )
+    : table;
+  const groups = ["Run", "Input", "Output", "Cost"].map((c) => ({ c, rows: shown.filter((r) => r.Category === c) }));
   return (
     <Card title="Optimization results" description="build_user_friendly_result_table() from the model" bodyClassName="p-0">
       <div className="overflow-x-auto">

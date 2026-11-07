@@ -38,6 +38,24 @@ const num = (v: unknown, fallback = 0) => {
 const pct = (v: number) => `${fmt(v)} %`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/**
+ * A statistical daily profile is one typical day that the model stamps 1 Jan 2000; that
+ * date is a placeholder, not a calendar day. Returns the label to show instead, or null
+ * for a chronological run. Older runs without saved settings are recognised by the date.
+ */
+export function typicalDayLabel(result: ResultSet | null | undefined): string | null {
+  if (!result) return null;
+  const settings = (result.run_parameters as { input_settings?: { controls?: Record<string, unknown> } }).input_settings;
+  const controls = settings?.controls;
+  const statistical = controls
+    ? controls.profile_mode === "Statistical daily profile"
+    : result.dispatch.timestamp.length > 0 && result.dispatch.timestamp.every((t) => t.startsWith("2000-01-01"));
+  if (!statistical) return null;
+  const p = controls?.load_profile_percentile;
+  const pText = typeof p === "number" || (typeof p === "string" && p.trim() !== "") ? `P${Number(p)} ` : "";
+  return `Typical day (${pText}daily load profile)`;
+}
+
 // dispatch.csv timestamps are wall-clock times without a zone: keep them as written.
 function parseTs(t: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(t);
@@ -156,6 +174,7 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
       chargeMwh: charge.reduce((a, v) => a + v, 0) * h,
       sourceMwh: sources.map((src) => src.values.reduce((a, v) => a + Math.max(0, v), 0) * h),
       pltuNote: pltus.map((g) => `${g.id} max ${fmt(g.p_max_mw as number)} MW`).join(" · "),
+      typical: typicalDayLabel(base),
     };
   }, [base, day, showAll]);
   const width = useWidth(wrapRef, view === "chart" && data !== null);
@@ -164,7 +183,9 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
   const n = data?.times.length ?? 0;
   const singleDay = !showAll || days.length <= 1;
   const title = data
-    ? singleDay
+    ? data.typical
+      ? `Dispatch energy mix · ${data.typical}`
+      : singleDay
       ? `Dispatch energy mix · ${dayLabel(data.times[0])}`
       : `Dispatch energy mix · ${dayLabel(data.times[0])} – ${dayLabel(data.times[n - 1])}`
     : "Dispatch energy mix";
@@ -179,7 +200,7 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
         backgroundColor: "#ffffff",
         filter: (node) => !(node instanceof HTMLElement && node.dataset.exportIgnore !== undefined),
       });
-      const name = `dispatch-energy-mix_${runId ?? "run"}_${scenarioName}_${showAll ? "all" : day}.png`.replace(/[^\w.-]+/g, "-");
+      const name = `dispatch-energy-mix_${runId ?? "run"}_${scenarioName}_${data?.typical ? "typical-day" : showAll ? "all" : day}.png`.replace(/[^\w.-]+/g, "-");
       Object.assign(document.createElement("a"), { href: url, download: name }).click();
     } finally {
       setExporting(false);
@@ -328,6 +349,8 @@ type Data = {
     chargeMwh: number;
     sourceMwh: number[];
     pltuNote: string;
+    // Set for a statistical daily profile: shown instead of its placeholder date.
+    typical: string | null;
 };
 
 function Facts({ data }: { data: Data }) {
@@ -528,7 +551,8 @@ function HoverCard({ data, i, width }: { data: Data; i: number; width: number })
       style={flip ? { right: width - left + 14 } : { left: left + 14 }}
     >
       <p className="mb-1 text-label-12 text-gray-900">
-        {dayLabel(data.times[i])} · {clock(data.times[i])}–{clock(data.times[i] + data.intervalMin * 60_000)}
+        {data.typical ? "" : `${dayLabel(data.times[i])} · `}
+        {clock(data.times[i])}–{clock(data.times[i] + data.intervalMin * 60_000)}
       </p>
       <table className="w-full text-label-12 tabular-nums">
         <tbody>
@@ -625,7 +649,7 @@ function MixTable({ data }: { data: Data }) {
           {data.times.map((t, i) => (
             <tr key={t} className="border-t border-gray-alpha-400 hover:bg-gray-100">
               <td className="px-3 py-1.5">
-                {dayLabel(t)} {clock(t)}
+                {data.typical ? clock(t) : `${dayLabel(t)} ${clock(t)}`}
               </td>
               <td className="px-3 py-1.5 text-right">{fmt(data.load[i])}</td>
               {data.sources.map((s) => (
