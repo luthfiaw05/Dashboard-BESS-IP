@@ -3,7 +3,7 @@
 // model_helpers.py), "todo" = something is missing or would be rejected,
 // "off" = an optional section that is switched off.
 
-import { activeGeneratorIds, annualizationFactor, type Form, type GeneratorRow, type Num } from "@/lib/model";
+import { activeGeneratorIds, annualizationFactor, operationMode, pairTmlMw, type Form, type GeneratorRow, type Num } from "@/lib/model";
 
 export type StepStatus = { state: "done" | "todo" | "off"; missing: string[] };
 
@@ -57,7 +57,7 @@ function generators(f: Form): StepStatus {
     const gaps: string[] = [];
     if (!g.initial_status) gaps.push("initial status");
     if (!(typeof g.p_max_mw === "number" && g.p_max_mw > 0)) gaps.push("Pmax > 0");
-    if (!inRange(g.p_min_pct, 0, 100)) gaps.push("Pmin 0–100 %");
+    if (!inRange(g.p_min_mw, 0, typeof g.p_max_mw === "number" ? g.p_max_mw : Infinity)) gaps.push("TML 0–DMN MW");
     for (const [v, label] of [
       [g.ramp_up_mw_per_min, "ramp up ≥ 0"],
       [g.ramp_down_mw_per_min, "ramp down ≥ 0"],
@@ -116,12 +116,32 @@ function bess(f: Form): StepStatus {
     if (!(typeof b.discount_rate_pct === "number" && b.discount_rate_pct >= 0 && b.discount_rate_pct < 100)) missing.push("Discount rate 0–100 %");
     if (!(typeof b.lifetime_years === "number" && b.lifetime_years > 0)) missing.push("Economic lifetime > 0");
   }
+  const dedicated = operationMode(f) === "dedicated";
+  const tml = dedicated && p.tml_enabled;
+  const ramp = dedicated && p.ramp_enabled;
+  const active = activeGeneratorIds(f);
   // model.py: joint PLTU + BESS rules raise an error when BESS is not in the run.
-  if (!b.enabled && (p.tml_enabled || p.ramp_enabled)) missing.push("Joint TML/ramp rules need BESS included in the run");
-  if ((p.tml_enabled || p.ramp_enabled) && !activeGeneratorIds(f).includes(p.generator_id)) missing.push("Paired PLTU");
-  if (p.tml_enabled && !inRange(p.tml_minimum_pct, 0, 100)) missing.push("Combined TML 0–100 %");
-  if (p.ramp_enabled && !(typeof p.ramp_mw_per_min === "number" && p.ramp_mw_per_min >= 0)) missing.push("Combined ramp ≥ 0");
-  if (!b.enabled && !p.tml_enabled && !p.ramp_enabled) return { state: "off", missing: [] };
+  if (!b.enabled && (tml || ramp)) missing.push("Joint TML/ramp rules need BESS included in the run");
+  // Dedicated BESS needs its charging-source PLTU even with the optional rules off.
+  if (((b.enabled && dedicated) || tml || ramp) && !active.includes(p.generator_id)) missing.push("Paired thermal plant");
+  if (tml) {
+    const pMax = f.generators.find((g) => g.id.trim() === p.generator_id)?.p_max_mw;
+    const mw = pairTmlMw(f);
+    if (!(typeof mw === "number" && mw >= 0 && (typeof pMax !== "number" || mw <= pMax))) missing.push("Combined TML 0–Pmax MW");
+  }
+  if (ramp && !(typeof p.ramp_mw_per_min === "number" && p.ramp_mw_per_min >= 0)) missing.push("Combined ramp ≥ 0");
+  // Exact CF targets: the engine needs an active unit, 0–100 %, and a full-horizon run.
+  const cf = f.capacity_factor;
+  const fixed = (cf?.fixed ?? []).filter((r) => r.enabled && active.includes(r.generator_id));
+  const target = b.enabled && !!cf?.target_enabled;
+  for (const r of fixed) if (!inRange(r.cf_pct, 0, 100)) missing.push(`${r.generator_id}: fixed CF 0–100 %`);
+  if (target) {
+    if (!active.includes(cf?.target_generator_id ?? "")) missing.push("Target CF unit");
+    if (!inRange(cf?.target_pct, 0, 100)) missing.push("Target CF 0–100 %");
+  }
+  if ((fixed.length || target) && f.optimization_mode === "rolling_horizon_fixed_bess")
+    missing.push("Exact CF targets need a full-horizon run");
+  if (!b.enabled && !tml && !ramp && !fixed.length) return { state: "off", missing: [] };
   return status(missing);
 }
 

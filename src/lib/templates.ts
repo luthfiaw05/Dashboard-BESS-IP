@@ -105,7 +105,7 @@ export function applyGenerators(form: Form, template: Templates["generators"][nu
     initial_status: (["Optimize", "On", "Off"].includes(String(r.initial_status))
       ? String(r.initial_status)
       : "") as GeneratorRow["initial_status"],
-    p_min_pct: num(r.p_min_pct),
+    p_min_mw: num(r.p_min_mw) ?? (num(r.p_min_pct) !== null && num(r.p_max_mw) !== null ? ((num(r.p_min_pct) as number) * (num(r.p_max_mw) as number)) / 100 : null),
     p_max_mw: num(r.p_max_mw),
     ramp_up_mw_per_min: num(r.ramp_up_mw_per_min),
     ramp_down_mw_per_min: num(r.ramp_down_mw_per_min),
@@ -210,7 +210,7 @@ export function parseGeneratorsCsv(text: string, name: string): Templates["gener
     });
     const pMax = number(String(r.p_max_mw ?? ""));
     if (!r.id || pMax === null || pMax <= 0) bad.push(i + 2);
-    if (r.p_min_pct === undefined && typeof r.p_min_mw === "number" && pMax) r.p_min_pct = (r.p_min_mw / pMax) * 100;
+    if (r.p_min_mw === undefined && typeof r.p_min_pct === "number" && pMax) r.p_min_mw = (r.p_min_pct * pMax) / 100;
     for (const key of ["capacity_factor_min", "capacity_factor_max"]) {
       if (r[`${key}_pct`] === undefined && typeof r[key] === "number") r[`${key}_pct`] = (r[key] as number) * 100;
     }

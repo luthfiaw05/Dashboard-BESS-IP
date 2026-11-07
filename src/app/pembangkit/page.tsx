@@ -273,8 +273,19 @@ function GeneratorCard({
               onChange={(v) => onChange({ initial_status: v })}
             />
           </Field>
-          {num("Pmax", "p_max_mw", "MW", 0)}
-          {num("Pmin", "p_min_pct", "% Pmax", 0)}
+          {num("DMN · maximum output", "p_max_mw", "MW", 0)}
+          <Field
+            label="TML · minimum output while ON"
+            param="p_min_mw"
+            unit="MW"
+            help={
+              typeof g.p_min_mw === "number" && typeof g.p_max_mw === "number" && g.p_max_mw > 0
+                ? `${fmt((100 * g.p_min_mw) / g.p_max_mw)} % of DMN`
+                : undefined
+            }
+          >
+            <NumInput value={g.p_min_mw} min={0} max={g.p_max_mw ?? undefined} onChange={(v) => onChange({ p_min_mw: v })} />
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             {num("Ramp up", "ramp_up_mw_per_min", "MW/m", 0)}
             {num("Ramp down", "ramp_down_mw_per_min", "MW/m", 0)}
@@ -304,7 +315,7 @@ function GeneratorCard({
           ) : (
             <>
               <Field label="α · quadratic" unit="$/MW²h" param="alpha_cost_per_mw2h">
-                <NumInput value={g.alpha_cost_per_mw2h} min={0} disabled={!g.cost_type} onChange={(v) => onChange({ alpha_cost_per_mw2h: v })} />
+                <NumInput value={g.alpha_cost_per_mw2h} disabled={!g.cost_type} onChange={(v) => onChange({ alpha_cost_per_mw2h: v })} />
               </Field>
               <Field label="β · linear" unit="$/MWh" param="beta_cost_per_mwh">
                 <NumInput value={g.beta_cost_per_mwh} disabled={!g.cost_type} onChange={(v) => onChange({ beta_cost_per_mwh: v })} />
@@ -318,8 +329,8 @@ function GeneratorCard({
             <p className="-mt-1 text-label-12 text-gray-900">The model linearizes this quadratic cost into {segments} segments.</p>
           )}
           <div className="grid grid-cols-2 gap-3">
-            {num("Min CF", "capacity_factor_min_pct", "%", 0)}
-            {num("Max CF", "capacity_factor_max_pct", "%", 0)}
+            {num("Capacity factor (min)", "capacity_factor_min_pct", "%", 0)}
+            {num("EAF (max)", "capacity_factor_max_pct", "%", 0)}
           </div>
         </div>
       </div>

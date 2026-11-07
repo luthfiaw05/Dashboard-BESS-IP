@@ -19,7 +19,10 @@ export type GeneratorRow = {
   id: string;
   active: boolean;
   initial_status: "" | "Optimize" | "On" | "Off";
-  p_min_pct: Num;
+  // TML (technical minimum load) in MW while ON, as the model enters it.
+  p_min_mw: Num;
+  // Older forms entered Pmin as % of Pmax; kept only to migrate them.
+  p_min_pct?: Num;
   p_max_mw: Num;
   ramp_up_mw_per_min: Num;
   ramp_down_mw_per_min: Num;
@@ -34,6 +37,15 @@ export type GeneratorRow = {
 };
 
 export type CurvePoint = { generator_id: string; loading_mw: Num; marginal_cost_usd_per_mwh: Num };
+
+export type BessOperationMode = "dedicated" | "standalone";
+export type FixedCfRow = { generator_id: string; enabled: boolean; cf_pct: Num };
+export const EMPTY_CAPACITY_FACTOR: NonNullable<Form["capacity_factor"]> = {
+  fixed: [],
+  target_enabled: false,
+  target_generator_id: "",
+  target_pct: null,
+};
 
 export type Form = {
   schema_version?: number;
@@ -84,11 +96,23 @@ export type Form = {
     lifetime_years: Num;
   };
   pair: {
+    // Dedicated: BESS charges only from the paired PLTU and the pair's net export ≤ that PLTU's Pmax.
+    // Standalone: charges from any generator; no PLTU-specific TML/ramp rules.
+    operation_mode?: BessOperationMode;
     generator_id: string;
     tml_enabled: boolean;
+    tml_minimum_mw?: Num;
+    // Older forms stored the combined TML as % of the PLTU's Pmax.
     tml_minimum_pct: Num;
     ramp_enabled: boolean;
     ramp_mw_per_min: Num;
+  };
+  // Exact capacity factors (model 3.2 / target CF). Full-horizon runs only.
+  capacity_factor?: {
+    fixed: FixedCfRow[];
+    target_enabled: boolean;
+    target_generator_id: string;
+    target_pct: Num;
   };
   sensitivity: {
     enabled: boolean;
@@ -115,7 +139,7 @@ export const EMPTY_GENERATOR: GeneratorRow = {
   id: "",
   active: true,
   initial_status: "",
-  p_min_pct: null,
+  p_min_mw: null,
   p_max_mw: null,
   ramp_up_mw_per_min: null,
   ramp_down_mw_per_min: null,
@@ -172,7 +196,16 @@ export const EMPTY_FORM: Form = {
     discount_rate_pct: null,
     lifetime_years: null,
   },
-  pair: { generator_id: "", tml_enabled: false, tml_minimum_pct: null, ramp_enabled: false, ramp_mw_per_min: null },
+  pair: {
+    operation_mode: "dedicated",
+    generator_id: "",
+    tml_enabled: false,
+    tml_minimum_mw: null,
+    tml_minimum_pct: null,
+    ramp_enabled: false,
+    ramp_mw_per_min: null,
+  },
+  capacity_factor: EMPTY_CAPACITY_FACTOR,
   sensitivity: { enabled: false, scenarios: [], values: {} },
   solver: {
     solver: "",
@@ -196,20 +229,36 @@ export const activeGeneratorIds = (form: Form) => [
 ];
 
 export const COMBINED_TML_PARAMETER = "Combined PLTU + BESS technical minimum load (TML)";
+export const EAF_PARAMETER = "Generator EAF (%)";
+export const TARGET_CF_PARAMETER = "Generator target CF (%)";
+
+export const operationMode = (form: Form): BessOperationMode => form.pair.operation_mode ?? "dedicated";
+
+/** Combined PLTU + BESS TML in MW; older forms hold it as % of the paired PLTU's Pmax. */
+export function pairTmlMw(form: Form): Num {
+  const p = form.pair;
+  if (typeof p.tml_minimum_mw === "number") return p.tml_minimum_mw;
+  const pMax = form.generators.find((g) => g.id.trim() === p.generator_id)?.p_max_mw;
+  return typeof p.tml_minimum_pct === "number" && typeof pMax === "number" ? (p.tml_minimum_pct * pMax) / 100 : null;
+}
 
 export type SensitivityRow = { key: string; Parameter: string; Generator: string; Base: Num; Unit: string };
 
-// Same rows and order as app.py lines 1714-1788.
+// Same rows and order as the model's app.py "Sensitivity analysis" matrix.
 export function sensitivityRows(form: Form): SensitivityRow[] {
   const rows: SensitivityRow[] = [];
   const add = (Parameter: string, Generator: string, Base: Num, Unit: string) =>
     rows.push({ key: `${Parameter}|${Generator}`, Parameter, Generator, Base, Unit });
   const units = activeGeneratorIds(form).filter((id) => !isOtherGenerators(id));
   const row = (id: string) => form.generators.find((g) => g.id.trim() === id);
-  const pairId = form.pair.generator_id;
+  const dedicated = operationMode(form) === "dedicated";
+  const pairId = dedicated ? form.pair.generator_id : "";
+  const cf = form.capacity_factor ?? EMPTY_CAPACITY_FACTOR;
+  const fixedCf = (id: string) => cf.fixed.find((r) => r.enabled && r.generator_id === id)?.cf_pct ?? null;
+  const targetOn = form.bess.enabled && cf.target_enabled;
 
-  if (pairId) add(COMBINED_TML_PARAMETER, pairId, form.pair.tml_enabled ? form.pair.tml_minimum_pct : null, "% of PLTU Pmax");
-  for (const id of units) add("Generator minimum load (Pmin)", id, row(id)?.p_min_pct ?? null, "% of Pmax");
+  if (pairId) add(COMBINED_TML_PARAMETER, pairId, form.pair.tml_enabled ? pairTmlMw(form) : null, "MW");
+  for (const id of units) add("Generator minimum load (Pmin)", id, row(id)?.p_min_mw ?? null, "MW");
   if (pairId)
     add(
       "Combined PLTU + BESS ramp (MW/min; up = down)",
@@ -219,6 +268,9 @@ export function sensitivityRows(form: Form): SensitivityRow[] {
     );
   for (const id of units)
     add("Generator minimum capacity factor (%)", id, row(id)?.capacity_factor_min_pct ?? null, "%");
+  for (const id of activeGeneratorIds(form))
+    add(TARGET_CF_PARAMETER, id, targetOn && cf.target_generator_id === id ? cf.target_pct : fixedCf(id), "%");
+  for (const id of units) add(EAF_PARAMETER, id, row(id)?.capacity_factor_max_pct ?? null, "%");
   if (form.bess.enabled) {
     add("BESS maximum power (MW)", "", form.bess.p_nom_max_mw, "MW");
     add("BESS overnight cost ($/kWh)", "", form.bess.overnight_cost_usd_per_kwh, "$/kWh");
@@ -264,7 +316,8 @@ export function toPayload(form: Form) {
     cost_curves: form.cost_curves,
     solar_pv: form.solar_pv,
     bess: form.bess,
-    pair: form.pair,
+    pair: { ...form.pair, operation_mode: operationMode(form), tml_minimum_mw: pairTmlMw(form) },
+    capacity_factor: form.capacity_factor ?? EMPTY_CAPACITY_FACTOR,
     sensitivity: {
       enabled: form.sensitivity.enabled,
       scenarios: form.sensitivity.scenarios,

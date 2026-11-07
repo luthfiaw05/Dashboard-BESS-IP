@@ -12,6 +12,8 @@ const DISPLAY: Record<string, string> = {
   "Generator minimum load (Pmin)": "Unit Pmin",
   "Combined PLTU + BESS ramp (MW/min; up = down)": "Joint thermal + BESS ramp",
   "Generator minimum capacity factor (%)": "Unit min capacity factor",
+  "Generator target CF (%)": "Unit exact capacity factor (target CF)",
+  "Generator EAF (%)": "Unit EAF (max capacity factor)",
   "BESS maximum power (MW)": "BESS maximum power",
   "BESS overnight cost ($/kWh)": "BESS overnight cost",
   "Other Generators price ($/MWh)": "Other Generators price",

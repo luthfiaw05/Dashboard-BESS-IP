@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useAppState } from "@/components/app-state";
-import { CATEGORICAL, PfChart, SERIES, type Series } from "@/components/pf-chart";
-import { Card, EmptyState, Field, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
+import { DispatchMixChart } from "@/components/dispatch-mix-chart";
+import { Card, EmptyState, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
 import { errorText, type ResultSet, type RunResults } from "@/lib/api";
 import { loadResults, useRunList } from "@/lib/cloud";
 import { fmtOrDash } from "@/lib/model";
@@ -81,7 +81,15 @@ export default function ResultsPage() {
 
       {base ? (
         <>
-          <DispatchChart base={base} runId={runId} />
+          <DispatchMixChart
+            runId={runId}
+            scenarios={[
+              { name: "Base", result: base },
+              ...(current?.data?.sensitivity ?? [])
+                .filter((s) => s.results)
+                .map((s) => ({ name: String(s.meta.name), result: s.results as ResultSet })),
+            ]}
+          />
           {current?.data?.technical_comparison?.length ? (
             <ComparisonTable
               title="Technical comparison"
@@ -113,86 +121,6 @@ export default function ResultsPage() {
         </EmptyState>
       )}
     </>
-  );
-}
-
-function DispatchChart({ base, runId }: { base: ResultSet | null; runId: string | null }) {
-  const days = useMemo(() => [...new Set(base?.dispatch.timestamp.map((t) => t.slice(0, 10)) ?? [])], [base]);
-  const [window, setWindow] = useState<string>("");
-  const selected = days.includes(window) ? window : (days[0] ?? "");
-  const showAll = window === "all";
-
-  const view = useMemo(() => {
-    if (!base) return null;
-    const ts = base.dispatch.timestamp;
-    const idx = ts.map((t, i) => i).filter((i) => showAll || ts[i].startsWith(selected));
-    if (!idx.length) return null;
-    const t0 = new Date(ts[idx[0]].replace(" ", "T")).getTime();
-    const x = idx.map((i) => (new Date(ts[i].replace(" ", "T")).getTime() - t0) / 3_600_000);
-    const col = (name: string) => idx.map((i) => base.dispatch.columns[name]?.[i] ?? 0);
-    const params = base.run_parameters as { generators?: { id: string }[]; solar_pv?: { id: string } | null };
-    const ids = [...(params.generators ?? []).map((g) => g.id), ...(params.solar_pv ? [params.solar_pv.id] : [])];
-    const power: Series[] = [{ key: "load", label: "load_mw", color: SERIES.ink, values: col("load_mw"), dashed: true }];
-    ids.forEach((id, i) => {
-      if (base.dispatch.columns[`${id}_mw`]) power.push({ key: id, label: `${id}_mw`, color: CATEGORICAL[i % 8], values: col(`${id}_mw`) });
-    });
-    const hasBess = (base.dispatch.columns.bess_charge_mw ?? []).some((v) => v) || (base.dispatch.columns.bess_discharge_mw ?? []).some((v) => v);
-    if (hasBess) {
-      const dis = col("bess_discharge_mw");
-      const ch = col("bess_charge_mw");
-      power.push({ key: "bess", label: "bess_discharge_mw − bess_charge_mw", color: CATEGORICAL[ids.length % 8], values: dis.map((d, i) => d - ch[i]) });
-    }
-    if (col("load_shedding_mw").some((v) => v > 1e-8))
-      power.push({ key: "shed", label: "load_shedding_mw", color: CATEGORICAL[(ids.length + 1) % 8], values: col("load_shedding_mw") });
-    return { x, power, soc: col("bess_soc_mwh"), hasBess, start: ts[idx[0]], end: ts[idx[idx.length - 1]] };
-  }, [base, selected, showAll]);
-
-  return (
-    <div className="flex flex-col gap-3">
-      {days.length > 0 && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-56">
-            <Field label="Dispatch day">
-              <Select
-                value={showAll ? "all" : selected}
-                options={[{ value: "all", label: "Seluruh horizon" }, ...days.map((d) => ({ value: d, label: d }))]}
-                onChange={setWindow}
-              />
-            </Field>
-          </div>
-        </div>
-      )}
-      <PfChart
-        title="Dispatch"
-        description={view ? `${view.start} – ${view.end} · dispatch.csv` : "dispatch.csv"}
-        x={view?.x ?? []}
-        xLabel="t"
-        xUnit="h"
-        plotHeight={300}
-        empty={view ? undefined : "No run results yet."}
-        plots={[
-          {
-            title: "Active power",
-            unit: "MW",
-            series: view?.power ?? [{ key: "load", label: "load_mw", color: SERIES.ink, values: [], dashed: true }],
-          },
-          ...(view === null || view.hasBess
-            ? [
-                {
-                  title: "BESS state of charge",
-                  unit: "MWh",
-                  yMin: 0,
-                  series: [{ key: "soc", label: "bess_soc_mwh", color: CATEGORICAL[2], values: view?.soc ?? [] }],
-                },
-              ]
-            : []),
-        ]}
-        titleBlock={{
-          middle: `Chart: Dispatch · ${runId ?? "—"}`,
-          right: "Source: dispatch.csv",
-        }}
-      />
-    </div>
   );
 }
 
