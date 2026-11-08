@@ -32,7 +32,7 @@ export default function SolverPage() {
       <PageHeader
         crumb="Solver"
         title="Run model"
-        description="Set the solver, then run the simulation. Runs are queued in Supabase: HiGHS and SCIP are computed on the model computer; Gurobi on the cloud worker, or on the model computer while it has a Gurobi license. Results are saved to Supabase."
+        description="Choose the solver and its limits, then run the model."
       />
       {s.solver === "gurobi" && availability && !availability.ready && (
         <Notice tone="warning">
@@ -47,7 +47,7 @@ export default function SolverPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Solver" description="Optimization program and unserved-load penalty.">
+        <Card title="Solver" description="Optimization engine and penalty settings.">
           <div className="flex flex-col">
             <SettingRow label="Solver" param="solver">
               <Segmented
@@ -150,7 +150,7 @@ export default function SolverPage() {
         {rolling && (
           <Card
             title="Rolling horizon"
-            description="This mode does not optimize the BESS size. BESS investment cost is not part of the objective."
+            description="Dispatch with a fixed BESS size, window by window."
             className="lg:col-span-2"
           >
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -183,7 +183,7 @@ export default function SolverPage() {
       <div id="status" className="scroll-mt-48">
         <Card
           title="Run status"
-          description="The model checks every input when the run starts; errors are shown here."
+          description="Progress of the current run. Input errors appear here."
           aside={queuedRun && <RunBadge status={queuedRun.status} label={queuedRun.message ?? "Running"} />}
         >
           <div className="flex flex-col gap-4">

@@ -41,12 +41,12 @@ export default function SensitivityPage() {
       <PageHeader
         crumb="Sensitivity"
         title="Sensitivity analysis"
-        description="Optional. Each scenario column represents an additional model run following the base case. Fill only values to override; empty cells use base values."
+        description="Optional extra runs that change selected inputs of the base case."
       />
 
       <Card
         title="Scenarios"
-        description="Base case runs first, followed by each scenario containing at least one override."
+        description="The base case runs first, then each scenario."
         aside={
           <Switch
             text="Run sensitivity analysis"
@@ -96,7 +96,7 @@ export default function SensitivityPage() {
 
       <Card
         title="Scenario matrix"
-        description="Parameter rows appear automatically based on your active generator units, paired thermal plant, and BESS inputs."
+        description="Fill only the values to change; empty cells keep the base value."
         bodyClassName="p-0"
       >
         {rows.length === 0 ? (

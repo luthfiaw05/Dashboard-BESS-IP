@@ -172,7 +172,7 @@ export default function FeasibilityPage() {
       <PageHeader
         crumb="Feasibility"
         title="Feasibility analysis"
-        description="NPV, IRR, payback and cost of energy of the BESS per scenario, calculated with the formulas of the feasibility workbook."
+        description="NPV, IRR and payback of the BESS per scenario."
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -417,7 +417,7 @@ export default function FeasibilityPage() {
           {/* 3 Cash flow */}
           <PfChart
             title="Cumulative cash flow"
-            description="Cumulative net cash flow per scenario; the year it crosses zero is the (undiscounted) payback."
+            description="Where a line crosses zero is the payback year."
             x={model.yearColumns.years}
             xLabel="t"
             xUnit="year"
@@ -565,7 +565,7 @@ function TariffSolver({
   return (
     <Card
       title="Target IRR"
-      description="Finds the tariff of one BESS service that gives the IRR you want (like Excel's Goal Seek). The other inputs stay as they are; the tariff found is written to the inputs."
+      description="Finds the tariff that reaches a target IRR, like Excel's Goal Seek."
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-4">

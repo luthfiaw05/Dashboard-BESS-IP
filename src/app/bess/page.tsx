@@ -72,13 +72,13 @@ export default function BessPage() {
       <PageHeader
         crumb="BESS"
         title="BESS & paired plant"
-        description="BESS capacity sizing limits for optimizer, battery characteristics, costs, and joint constraints with paired thermal plant."
+        description="Battery size limits, efficiency, costs and rules with the paired plant."
       />
       {error && <Notice tone="error">{error}</Notice>}
 
       <Section
         title="BESS parameters"
-        description="Fill in by hand or load a BESS template from the model files."
+        description="Fill in by hand or load a template."
         source={form.sources.bess}
         aside={
           <TemplatePicker
@@ -95,7 +95,7 @@ export default function BessPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card
           title="BESS specification"
-          description="Optimizer selects capacity up to maximum limit; energy = power × duration."
+          description="The optimizer sizes the BESS up to these limits."
           aside={
             <Switch
               text="Include in run"
@@ -145,7 +145,7 @@ export default function BessPage() {
         </Card>
 
         <div className="flex flex-col gap-6">
-          <Card title="State of charge" description="Battery storage limits and initial conditions.">
+          <Card title="State of charge" description="Storage limits and starting level.">
             <div className={`flex flex-col gap-4 ${off ? "opacity-55" : ""}`}>
               <div className="grid gap-3 sm:grid-cols-3">
                 {num("Minimum SOC", "soc_min_pu × 100", "%", b.soc_min_pct, (v) => setB({ soc_min_pct: v }), 0, 100)}
@@ -168,7 +168,7 @@ export default function BessPage() {
             </div>
           </Card>
 
-          <Card title="Costs" description="Overnight cost annualized per MWh energy; fixed O&M per MW power.">
+          <Card title="Costs" description="Investment and fixed operating costs.">
             <div className={`grid gap-3 sm:grid-cols-2 ${off ? "opacity-55" : ""}`}>
               {num("Overnight capital cost", "overnight_cost_per_mwh ÷ 1000", "$/kWh", b.overnight_cost_usd_per_kwh, (v) => setB({ overnight_cost_usd_per_kwh: v }), 0)}
               {num("Fixed O&M", "fom_cost_per_mw_year ÷ 1000", "$/kW·yr", b.fom_cost_usd_per_kw_year, (v) => setB({ fom_cost_usd_per_kw_year: v }), 0)}
@@ -181,7 +181,7 @@ export default function BessPage() {
 
       <Card
         title="BESS operation & paired thermal plant"
-        description="Dedicated: the BESS charges only from one thermal plant, and plant output + discharge − charge never exceeds that plant's Pmax. Standalone: it charges from any generator, with no plant-specific rules."
+        description="Dedicated: charges from one thermal plant only. Standalone: charges from any generator."
         bodyClassName="p-0"
       >
         <div className="border-b border-gray-alpha-400 px-5 py-4">
@@ -275,7 +275,7 @@ export default function BessPage() {
 
       <Card
         title="Exact capacity factors"
-        description="Fix a unit's energy over the run: CF ÷ 100 × Pmax × modeled hours. Min CF and EAF still apply. Full-horizon runs only."
+        description="Fix a unit's energy output over the run. Full-horizon runs only."
         bodyClassName="p-0"
       >
         {activeIds.map((id) => {

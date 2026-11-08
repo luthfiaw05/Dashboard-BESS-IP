@@ -19,13 +19,13 @@ export default function SolarPage() {
       <PageHeader
         crumb="Solar PV"
         title="Solar PV"
-        description="Optional. PV output = installed capacity × availability factor (0–1) from column in load file."
+        description="Optional solar PV unit and its availability profile."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card
           title="Dispatch rules"
-          description="PV serves load alongside conventional generators and BESS."
+          description="How PV output is dispatched."
           aside={
             <Switch
               text="Include in run"
@@ -65,7 +65,7 @@ export default function SolarPage() {
 
         <Card
           title="Availability profile"
-          description="Column with values 0–1 in the load file: 0 = zero output, 1 = full nameplate capacity."
+          description="Load-file column with values 0–1 (1 = full capacity)."
           className="lg:col-span-2"
         >
           <div className="flex flex-col gap-4">

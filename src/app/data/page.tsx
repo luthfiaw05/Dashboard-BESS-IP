@@ -129,7 +129,7 @@ export default function DataPage() {
       <PageHeader
         crumb="Load data"
         title="Load data & period"
-        description="Select simulation method, load profile file, columns read by the model, and simulation timeframe."
+        description="Choose the simulation method, the load file and the period to model."
       />
       {templateError && <Notice tone="error">{templateError}</Notice>}
 
@@ -168,7 +168,7 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Load data source" description="CSV file with load time-series. The model only reads the columns you select.">
+        <Card title="Load data source" description="CSV file with the load time series.">
           <div className="flex flex-col gap-5">
             <SettingRow label="File source" param="load.source">
               <Segmented
@@ -201,7 +201,7 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Load profile" description="Columns to read and how the profile is formed.">
+        <Card title="Load profile" description="Columns to read and how the profile is built.">
           <div className="flex flex-col gap-5">
             <SettingRow
               label="Profile type"
@@ -266,7 +266,7 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Simulation period" description="Model time range and cost annualization factor.">
+        <Card title="Simulation period" description="Time range and annualization factor.">
           <div className="flex flex-col gap-5">
             {statistical ? (
               <p className="text-copy-13 text-gray-900">Daily percentile profile always models exactly 24 hours.</p>

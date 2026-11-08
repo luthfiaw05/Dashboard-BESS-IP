@@ -120,7 +120,7 @@ export default function LoginPage() {
       <div className="relative hidden w-full lg:flex lg:w-1/2 h-full bg-[#0371D2] overflow-hidden select-none">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/Artstyle/Login Graph.svg"
+          src="/Artstyle/Art.svg"
           alt="BESS PLTS System Graphic"
           className="h-full w-full object-cover object-center pointer-events-none"
         />

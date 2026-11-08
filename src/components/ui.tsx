@@ -7,6 +7,7 @@ import { Loader2, Play, Square } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DefaultsMenu } from "@/components/defaults-menu";
+import { HelpButton } from "@/components/help-button";
 import type { Num } from "@/lib/model";
 
 export function PageHeader({ crumb, title, description }: { crumb: string; title: string; description: string }) {
@@ -18,9 +19,10 @@ export function PageHeader({ crumb, title, description }: { crumb: string; title
       <div className="min-w-0 lg:flex-1">
         <p className="text-label-13 text-gray-900">PLN Indonesia Power / BESS / {crumb}</p>
         <h1 className="mt-1.5 text-[28px] leading-9 font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1.5 max-w-2xl text-copy-14 text-gray-900">{description}</p>
+        <p className="mt-1.5 max-w-xl text-copy-14 text-gray-900">{description}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3">
+        <HelpButton />
         <DefaultsMenu />
         <ModelButton />
       </div>

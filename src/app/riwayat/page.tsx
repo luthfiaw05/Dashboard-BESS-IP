@@ -33,7 +33,7 @@ export default function HistoryPage() {
       <PageHeader
         crumb="History"
         title="Run history"
-        description="Runs are stored in Supabase and open again without the model backend or another solve. A run marked Local only is not saved yet; save it to the cloud."
+        description="All saved runs. Open any of them without solving again."
       />
       {!cloud.configured && (
         <Notice tone="warning">Supabase is not configured (.env.local, or the Vercel environment variables).</Notice>

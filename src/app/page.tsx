@@ -43,7 +43,7 @@ export default function ResultsPage() {
       <PageHeader
         crumb="Results"
         title="Run results"
-        description="Every number on this page comes from the model's run output (summary.csv, dispatch.csv). Before a run, values show as —."
+        description="Outputs of the selected run."
       />
       {listError && <Notice tone="error">{listError}</Notice>}
       {current?.error && <Notice tone="error">{current.error}</Notice>}
@@ -93,7 +93,7 @@ export default function ResultsPage() {
           {current?.data?.technical_comparison?.length ? (
             <ComparisonTable
               title="Technical comparison"
-              description="Per unit, as computed by the model (pln_dispatch.comparison). One column per case."
+              description="Per unit, one column per case."
               rows={current.data.technical_comparison}
               groupBy="Asset"
             />
@@ -101,7 +101,7 @@ export default function ResultsPage() {
           {current?.data?.cost_comparison?.length ? (
             <ComparisonTable
               title="Cost comparison"
-              description="Annualized system costs, LCOE and BESS cost breakdown. One column per case."
+              description="Annual costs, LCOE and BESS costs, one column per case."
               rows={current.data.cost_comparison}
             />
           ) : null}
@@ -198,7 +198,7 @@ function ResultTable({ table, typical }: { table: ResultSet["table"]; typical: s
     : table;
   const groups = ["Run", "Input", "Output", "Cost"].map((c) => ({ c, rows: shown.filter((r) => r.Category === c) }));
   return (
-    <Card title="Optimization results" description="build_user_friendly_result_table() from the model" bodyClassName="p-0">
+    <Card title="Optimization results" description="Key inputs and outputs of the base case." bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-label-13">
           <tbody>
@@ -251,7 +251,7 @@ function SensitivityTable({ data }: { data: RunResults }) {
     })),
   );
   return (
-    <Card title="Sensitivity results" description="summary.csv per scenario (sensitivity_runs/)" bodyClassName="p-0">
+    <Card title="Sensitivity results" description="Key outputs per scenario." bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-label-13">
           <thead className="bg-background-200 text-gray-900">

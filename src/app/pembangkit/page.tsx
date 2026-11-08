@@ -73,13 +73,13 @@ export default function GeneratorsPage() {
       <PageHeader
         crumb="Generators"
         title="Generators & costs"
-        description="Operating limits of each unit and its generation cost: C(P) = α·P² + β·P + γ per hour."
+        description="Operating limits and generation cost of each unit."
       />
       {error && <Notice tone="error">{error}</Notice>}
 
       <Section
         title="Generator parameters"
-        description="Empty ramp = no ramp limits. Empty Min UP/DOWN filled as 24 hours by model."
+        description="Empty ramp means no limit; empty Min UP/DOWN means 24 hours."
         source={form.sources.generators}
         aside={
           <>
@@ -124,7 +124,7 @@ export default function GeneratorsPage() {
 
       <Card
         title="Marginal cost points"
-        description="Used by units with 'MC Curve' cost type. The model fits these points into quadratic coefficients (γ = 0)."
+        description="Cost points used by units with the Fitted or Piecewise cost method."
         source={form.sources.curves}
         aside={
           <>
