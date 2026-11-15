@@ -44,14 +44,21 @@ export default function LoginPage() {
       <div className="flex h-full w-full flex-1 flex-col px-6 py-8 sm:px-12 lg:w-1/2 lg:px-16 xl:px-24">
         <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center">
           <div className="flex items-center gap-4">
-            <Image src="/LOGO/PLN.svg" alt="PLN" width={56} height={56} priority className="h-14 w-14 object-contain" />
+            <Image
+              src="/LOGO/Logo%20PLN%20Indonesia%20Power.svg"
+              alt="PLN Indonesia Power"
+              width={194}
+              height={48}
+              priority
+              className="h-12 w-auto object-contain"
+            />
             <Image
               src="/LOGO/UP2MUI%20DTE.svg"
               alt="UP2M DTE FT UI"
-              width={42}
-              height={56}
+              width={36}
+              height={48}
               priority
-              className="h-14 w-auto object-contain"
+              className="h-12 w-auto object-contain"
             />
           </div>
 

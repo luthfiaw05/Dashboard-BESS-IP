@@ -56,42 +56,62 @@ const EASE = "ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
 const fade = (collapsed: boolean) =>
   `transition-opacity ${EASE} ${collapsed ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-100 duration-200"}`;
 
-// Logo heights: 56px in the sidebar, 40px in the mobile bar. The UP2M UI DTE logo is 146×195.
-// In the sidebar the PLN logo shrinks to 40px and the UP2M logo fades out when collapsed.
+// Logo heights: 40px in the sidebar and mobile bar. The UP2M UI DTE logo is 146×195.
+// In the sidebar the full PLN Indonesia Power logo switches to the 40px PLN emblem and UP2M fades out when collapsed.
 function SidebarLogos({ collapsed }: { collapsed: boolean }) {
   return (
-    <div className="flex items-center gap-4" title={collapsed ? "PLN Indonesia Power" : undefined}>
-      <Image
-        src="/LOGO/PLN.svg"
-        alt="PLN"
-        width={56}
-        height={56}
-        priority
-        className={`w-auto shrink-0 object-contain transition-[height] duration-300 ${EASE} ${collapsed ? "h-10" : "h-14"}`}
-      />
+    <div className="flex items-center gap-3" title={collapsed ? "PLN Indonesia Power" : undefined}>
+      {collapsed ? (
+        <Image
+          src="/LOGO/PLN.svg"
+          alt="PLN"
+          width={40}
+          height={40}
+          priority
+          className="size-10 shrink-0 object-contain"
+        />
+      ) : (
+        <Image
+          src="/LOGO/Logo%20PLN%20Indonesia%20Power.svg"
+          alt="PLN Indonesia Power"
+          width={162}
+          height={40}
+          priority
+          className="h-10 w-auto shrink-0 object-contain"
+        />
+      )}
       <Image
         src="/LOGO/UP2MUI%20DTE.svg"
         alt="UP2M DTE FT UI"
-        width={42}
-        height={56}
+        width={30}
+        height={40}
         priority
-        className={`h-14 w-auto shrink-0 object-contain ${fade(collapsed)}`}
+        className={`h-10 w-auto shrink-0 object-contain ${fade(collapsed)}`}
       />
     </div>
   );
 }
 
 function Logos({ size }: { size: number }) {
+  const plnWidth = Math.round((size * 319) / 79);
+  const up2mWidth = Math.round((size * 146) / 195);
   return (
-    <div className="flex items-center gap-4">
-      <Image src="/LOGO/PLN.svg" alt="PLN" width={size} height={size} priority className="h-14 w-auto object-contain" />
+    <div className="flex items-center gap-3">
+      <Image
+        src="/LOGO/Logo%20PLN%20Indonesia%20Power.svg"
+        alt="PLN Indonesia Power"
+        width={plnWidth}
+        height={size}
+        priority
+        className="h-9 w-auto object-contain sm:h-10"
+      />
       <Image
         src="/LOGO/UP2MUI%20DTE.svg"
         alt="UP2M DTE FT UI"
-        width={Math.round((size * 146) / 195)}
+        width={up2mWidth}
         height={size}
         priority
-        className="h-14 w-auto object-contain"
+        className="h-9 w-auto object-contain sm:h-10"
       />
     </div>
   );
