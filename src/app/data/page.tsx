@@ -422,7 +422,14 @@ function LoadSeriesChart({ form }: { form: Form }) {
   const file = useLoadFile(form);
   const l = form.load;
   const ready = file.spec && l.timestamp_column !== null && l.load_column !== null;
-  const key = ready ? JSON.stringify([file.spec, l.timestamp_column, l.load_column]) : "";
+  // Chronological: plot only the simulated window. Daily percentile: whole file (every day feeds the percentile).
+  const chrono = l.profile_mode === "chronological";
+  const duration = chrono && l.duration_hours ? Number(l.duration_hours) : null;
+  const period = {
+    start: chrono && l.start ? l.start : null,
+    duration_hours: duration && Number.isFinite(duration) && duration > 0 ? duration : null,
+  };
+  const key = ready ? JSON.stringify([file.spec, l.timestamp_column, l.load_column, period]) : "";
   const [result, setResult] = useState<{ key: string; data: LoadSeries | null; error: string | null }>({
     key: "",
     data: null,
@@ -431,10 +438,10 @@ function LoadSeriesChart({ form }: { form: Form }) {
 
   useEffect(() => {
     if (!key) return;
-    const [spec, ts, col] = JSON.parse(key);
+    const [spec, ts, col, win] = JSON.parse(key);
     let cancelled = false;
     api
-      .series({ ...spec, timestamp_column: ts, value_column: col })
+      .series({ ...spec, timestamp_column: ts, value_column: col, ...win })
       .then((data) => !cancelled && setResult({ key, data, error: null }))
       .catch((e) => !cancelled && setResult({ key, data: null, error: errorText(e) }));
     return () => {
@@ -468,7 +475,7 @@ function LoadSeriesChart({ form }: { form: Form }) {
   return (
     <>
       <PfChart
-        title="Load profile"
+        title={chrono ? "Load profile · simulation period" : "Load profile · whole file"}
         description={data ? notes.join(" · ") : "Selected load column over time"}
         x={x}
         xLabel="t"

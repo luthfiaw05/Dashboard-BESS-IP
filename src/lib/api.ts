@@ -137,7 +137,9 @@ export const api = {
       "/api/load/inspect",
       spec,
     ),
-  series: (spec: LoadSpec & { timestamp_column: number; value_column: number }) =>
+  series: (
+    spec: LoadSpec & { timestamp_column: number; value_column: number; start?: string | null; duration_hours?: number | null },
+  ) =>
     post<LoadSeries>("/api/load/series", spec),
   profile: (
     spec: LoadSpec & {
