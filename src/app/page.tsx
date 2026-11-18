@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { DispatchMixChart, typicalDayLabel } from "@/components/dispatch-mix-chart";
 import { Card, EmptyState, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
@@ -96,6 +97,7 @@ export default function ResultsPage() {
               description="Per unit, one column per case."
               rows={current.data.technical_comparison}
               groupBy="Asset"
+              runId={runId}
             />
           ) : null}
           {current?.data?.cost_comparison?.length ? (
@@ -103,6 +105,7 @@ export default function ResultsPage() {
               title="Cost comparison"
               description="Annual costs, LCOE and BESS costs, one column per case."
               rows={current.data.cost_comparison}
+              runId={runId}
             />
           ) : null}
           <ResultTable table={base.table} typical={typicalDayLabel(base)} />
@@ -131,19 +134,49 @@ function ComparisonTable({
   description,
   rows,
   groupBy,
+  runId,
 }: {
   title: string;
   description: string;
   rows: Record<string, unknown>[];
   groupBy?: string;
+  runId?: string | null;
 }) {
   const fixed = new Set(["Asset", "Item", "Unit"]);
   const cases = Object.keys(rows[0]).filter((k) => !fixed.has(k));
   const groups = groupBy
     ? [...new Set(rows.map((r) => String(r[groupBy] ?? "")))].map((g) => ({ name: g, rows: rows.filter((r) => String(r[groupBy] ?? "") === g) }))
     : [{ name: "", rows }];
+  // Same rows and columns as the table (asset column first when grouped), values as the model wrote them.
+  const exportCsv = () => {
+    const q = (v: unknown) => (v === null || v === undefined ? "" : `"${String(v).replace(/"/g, '""')}"`);
+    const head = [...(groupBy ? [groupBy] : []), "Item", "Unit", ...cases];
+    const lines = [head.map(q).join(",")];
+    for (const r of rows) lines.push(head.map((k) => q(r[k])).join(","));
+    // BOM so Excel opens the units (µ, °, …) correctly.
+    const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+    const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}${runId ? `_${runId}` : ""}_${stamp}.csv`;
+    Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    URL.revokeObjectURL(url);
+  };
   return (
-    <Card title={title} description={description} bodyClassName="p-0">
+    <Card
+      title={title}
+      description={description}
+      bodyClassName="p-0"
+      aside={
+        <button
+          type="button"
+          onClick={exportCsv}
+          title={`Download ${title.toLowerCase()} as CSV`}
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-label-13 text-gray-900 shadow-border transition-colors hover:bg-gray-100 hover:text-gray-1000"
+        >
+          <Download size={14} aria-hidden />
+          CSV
+        </button>
+      }
+    >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-label-13">
           <thead className="bg-background-200 text-gray-900">

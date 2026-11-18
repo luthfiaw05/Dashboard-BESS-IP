@@ -138,7 +138,13 @@ export const api = {
       spec,
     ),
   series: (
-    spec: LoadSpec & { timestamp_column: number; value_column: number; start?: string | null; duration_hours?: number | null },
+    spec: LoadSpec & {
+      timestamp_column: number;
+      value_column: number;
+      start?: string | null;
+      duration_hours?: number | null;
+      max_points?: number;
+    },
   ) =>
     post<LoadSeries>("/api/load/series", spec),
   profile: (
@@ -146,7 +152,9 @@ export const api = {
       timestamp_column: number;
       value_column: number;
       interval_minutes: number;
-      percentile: number;
+      percentile?: number | null;
+      method?: "daily_percentile" | "daily_binned_mode";
+      bins?: number | null;
       label?: string;
       minimum?: number | null;
       maximum?: number | null;

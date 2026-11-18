@@ -2,7 +2,7 @@
 
 import { useAppState } from "@/components/app-state";
 import { Card, Field, NeedsInput, Notice, NumInput, PageHeader, Select, Switch, TextInput, ToggleRow } from "@/components/ui";
-import type { Form } from "@/lib/model";
+import { isDailyProfile, type Form } from "@/lib/model";
 import { useLoadFile } from "@/lib/use-load-file";
 
 export default function SolarPage() {
@@ -11,7 +11,8 @@ export default function SolarPage() {
   const s = form.solar_pv;
   const set = (patch: Partial<Form["solar_pv"]>) => update((f) => ({ ...f, solar_pv: { ...f.solar_pv, ...patch } }));
   const columns = file.info?.columns.map((c, i) => ({ value: i, label: `${i}: ${c}` })) ?? [];
-  const statistical = form.load.profile_mode === "daily_percentile";
+  // Solar uses a percentile day in both daily load modes (as in the model's app).
+  const statistical = isDailyProfile(form.load.profile_mode);
   const off = !s.enabled;
 
   return (

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toPng } from "html-to-image";
-import { ImageDown, LineChart, Table2 } from "lucide-react";
+import { ImageDown, LineChart, RotateCcw, Table2, ZoomIn, ZoomOut } from "lucide-react";
 import { fmt } from "@/lib/model";
 
 /*
@@ -38,7 +38,11 @@ type Props = {
   titleBlock: { middle: string; right: string };
   // When set, the chart has no data yet: frames and legends render with this message.
   empty?: React.ReactNode;
+  // Zoom on the x-axis: drag to select a range, Ctrl + scroll, or the +/− buttons.
+  zoomable?: boolean;
 };
+
+type Range = [number, number];
 
 // Chart-series palette, validated for CVD separation on white (see dataviz skill).
 export const SERIES = {
@@ -71,6 +75,7 @@ export function PfChart({
   plotHeight = 240,
   titleBlock,
   empty,
+  zoomable = false,
 }: Props) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
@@ -81,25 +86,81 @@ export function PfChart({
 
   const innerW = Math.max(0, width - M.l - M.r);
   const innerH = plotHeight - M.t - M.b;
-  const x0 = x[0];
-  const x1 = x[x.length - 1];
+  const fullX0 = x[0];
+  const fullX1 = x[x.length - 1];
+  // Zoomed x-range; reset whenever the data's span changes (new file, mode, period).
+  const [zoom, setZoom] = useState<{ key: string; range: Range } | null>(null);
+  const dataKey = `${x.length}:${fullX0}:${fullX1}`;
+  const range = zoom && zoom.key === dataKey ? zoom.range : null;
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const x0 = range ? range[0] : fullX0;
+  const x1 = range ? range[1] : fullX1;
   const sx = (v: number) => M.l + ((v - x0) / (x1 - x0 || 1)) * innerW;
   const xTicks = useMemo(
     () => niceTicks(x0, x1, Math.max(4, Math.floor(innerW / 60))).filter((t) => t >= x0 && t <= x1),
     [x0, x1, innerW],
   );
 
-  function indexAt(clientX: number) {
+  // Visible index window (one point beyond each edge so lines reach the frame).
+  const [i0, i1] = useMemo(() => {
+    if (!x.length) return [0, -1];
+    const lo = Math.max(0, lowerBound(x, x0) - 1);
+    const hi = Math.min(x.length - 1, lowerBound(x, x1));
+    return [lo, hi];
+  }, [x, x0, x1]);
+
+  function valueAt(clientX: number) {
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect || innerW <= 0) return null;
-    const v = x0 + ((clientX - rect.left - M.l) / innerW) * (x1 - x0);
-    if (v < x0 - 0.5 || v > x1 + 0.5) return null;
-    let best = 0;
-    x.forEach((xv, i) => {
-      if (Math.abs(xv - v) < Math.abs(x[best] - v)) best = i;
-    });
-    return best;
+    return x0 + ((clientX - rect.left - M.l) / innerW) * (x1 - x0);
   }
+
+  function indexAt(clientX: number) {
+    const v = valueAt(clientX);
+    if (v === null || v < x0 - 0.5 || v > x1 + 0.5) return null;
+    const i = Math.min(x.length - 1, Math.max(0, lowerBound(x, v)));
+    return i > 0 && Math.abs(x[i - 1] - v) < Math.abs(x[i] - v) ? i - 1 : i;
+  }
+
+  function setRange(a: number, b: number) {
+    const span = fullX1 - fullX0;
+    // Smallest window: about 4 data steps.
+    const minSpan = x.length > 1 ? (4 * span) / (x.length - 1) : span;
+    let lo = Math.min(a, b);
+    let hi = Math.max(a, b);
+    if (hi - lo < minSpan) {
+      const mid = (lo + hi) / 2;
+      lo = mid - minSpan / 2;
+      hi = mid + minSpan / 2;
+    }
+    if (lo < fullX0) [lo, hi] = [fullX0, Math.min(fullX1, hi + (fullX0 - lo))];
+    if (hi > fullX1) [lo, hi] = [Math.max(fullX0, lo - (hi - fullX1)), fullX1];
+    setZoom(hi - lo >= span * 0.999 ? null : { key: dataKey, range: [lo, hi] });
+  }
+
+  function zoomBy(factor: number, center = (x0 + x1) / 2) {
+    setRange(center - (center - x0) * factor, center + (x1 - center) * factor);
+  }
+
+  // Ctrl + scroll zooms around the cursor (plain scroll keeps scrolling the page).
+  const zoomRef = useRef(zoomBy);
+  const valueRef = useRef(valueAt);
+  useEffect(() => {
+    zoomRef.current = zoomBy;
+    valueRef.current = valueAt;
+  });
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!zoomable || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const v = valueRef.current(e.clientX);
+      zoomRef.current(e.deltaY < 0 ? 0.7 : 1 / 0.7, v ?? undefined);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomable, view, empty]);
 
   const allSeries = plots.flatMap((p, pi) => p.series.map((s) => ({ ...s, key: `${pi}:${s.key}`, unit: p.unit })));
 
@@ -130,6 +191,19 @@ export function PfChart({
           {description && <p className="mt-0.5 text-copy-13 text-gray-900">{description}</p>}
         </div>
         <div data-export-ignore className={`flex items-center gap-2 ${empty ? "hidden" : ""}`}>
+          {zoomable && view === "chart" && (
+            <div role="group" aria-label="Zoom" className="flex items-center rounded-md shadow-border">
+              <ZoomButton title="Zoom in" onClick={() => zoomBy(0.5)}>
+                <ZoomIn size={14} aria-hidden />
+              </ZoomButton>
+              <ZoomButton title="Zoom out" onClick={() => zoomBy(2)} disabled={!range}>
+                <ZoomOut size={14} aria-hidden />
+              </ZoomButton>
+              <ZoomButton title="Show the whole range" onClick={() => setZoom(null)} disabled={!range}>
+                <RotateCcw size={14} aria-hidden />
+              </ZoomButton>
+            </div>
+          )}
           <button
             type="button"
             onClick={exportPng}
@@ -183,7 +257,29 @@ export function PfChart({
           className="relative px-1 pt-3 outline-none"
           tabIndex={0}
           aria-label={`${title}. Use the left/right arrow keys to read values.`}
-          onPointerMove={(e) => setHover(indexAt(e.clientX))}
+          style={zoomable ? { cursor: "crosshair", touchAction: "pan-y" } : undefined}
+          onPointerDown={(e) => {
+            if (!zoomable || e.button !== 0) return;
+            const v = valueAt(e.clientX);
+            if (v === null || v < x0 || v > x1) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDrag({ from: v, to: v });
+          }}
+          onPointerMove={(e) => {
+            if (drag) {
+              const v = valueAt(e.clientX);
+              if (v !== null) setDrag({ ...drag, to: Math.min(x1, Math.max(x0, v)) });
+            }
+            setHover(indexAt(e.clientX));
+          }}
+          onPointerUp={() => {
+            if (!drag) return;
+            // A drag wider than ~6 px selects a range; a plain click does nothing.
+            if (Math.abs(sx(drag.to) - sx(drag.from)) > 6) setRange(drag.from, drag.to);
+            setDrag(null);
+          }}
+          onPointerCancel={() => setDrag(null)}
+          onDoubleClick={() => zoomable && setZoom(null)}
           onPointerLeave={() => setHover(null)}
           onFocus={() => setHover((h) => h ?? x.length - 1)}
           onBlur={() => setHover(null)}
@@ -211,12 +307,22 @@ export function PfChart({
                     xLabel={xLabel}
                     xUnit={xUnit}
                     hover={hover}
+                    i0={i0}
+                    i1={i1}
+                    selection={drag ? [sx(drag.from), sx(drag.to)] : null}
                   />
                 )}
               </div>
               <Legend series={plot.series} />
             </div>
           ))}
+          {zoomable && (
+            <p data-export-ignore className="px-4 pb-2 text-label-12 text-gray-900">
+              {range
+                ? `Showing ${fmt(x0)}–${fmt(x1)} ${xUnit} of ${fmt(fullX0)}–${fmt(fullX1)} ${xUnit}. Double-click to show all.`
+                : "Drag across the chart to zoom in · Ctrl + scroll to zoom · double-click to reset."}
+            </p>
+          )}
 
           {hover !== null && width > 0 && (
             <Tooltip
@@ -256,6 +362,9 @@ function PlotSvg({
   xLabel,
   xUnit,
   hover,
+  i0 = 0,
+  i1 = x.length - 1,
+  selection = null,
 }: {
   plot: Plot;
   x: number[];
@@ -268,18 +377,37 @@ function PlotSvg({
   xLabel: string;
   xUnit: string;
   hover: number | null;
+  i0?: number;
+  i1?: number;
+  selection?: [number, number] | null;
 }) {
-  const values = plot.series.flatMap((s) => s.values);
-  const lo = Math.min(plot.yMin ?? Infinity, ...values);
-  const hi = Math.max(plot.yMax ?? -Infinity, ...values);
+  // y-range of the visible part only, so a zoomed window fills the plot height.
+  let lo = plot.yMin ?? Infinity;
+  let hi = plot.yMax ?? -Infinity;
+  for (const s of plot.series)
+    for (let i = i0; i <= i1; i++) {
+      const v = s.values[i];
+      if (Number.isFinite(v)) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) [lo, hi] = [0, 1];
   const yTicks = niceTicks(lo, hi === lo ? lo + 1 : hi, 5);
   const y0 = yTicks[0];
   const y1 = yTicks[yTicks.length - 1];
   const sy = (v: number) => M.t + innerH - ((v - y0) / (y1 - y0 || 1)) * innerH;
-  const labels = directLabels(plot.series, sy, M.t, M.t + innerH);
+  const visible = plot.series.map((s) => ({ ...s, values: s.values.slice(i0, i1 + 1) }));
+  const labels = directLabels(visible, sy, M.t, M.t + innerH);
+  const clipId = useId();
 
   return (
     <svg width={width} height={height} role="img" aria-label={`${plot.title} versus ${xLabel}`}>
+      <defs>
+        <clipPath id={clipId}>
+          <rect x={M.l} y={M.t} width={innerW} height={innerH} />
+        </clipPath>
+      </defs>
       <rect x={M.l} y={M.t} width={innerW} height={innerH} fill="#ffffff" />
 
       {yTicks.map((t) => (
@@ -305,18 +433,34 @@ function PlotSvg({
         <line x1={M.l} x2={M.l + innerW} y1={sy(0)} y2={sy(0)} stroke="#8f8f8f" />
       )}
 
-      {plot.series.map((s) => (
-        <polyline
-          key={s.key}
-          points={s.values.map((v, i) => `${sx(x[i])},${sy(v)}`).join(" ")}
-          fill="none"
-          stroke={s.color}
-          strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          strokeDasharray={s.dashed ? "6 4" : undefined}
+      <g clipPath={`url(#${clipId})`}>
+        {plot.series.map((s) => (
+          <polyline
+            key={s.key}
+            points={linePoints(x, s.values, i0, i1, sx, sy)}
+            fill="none"
+            stroke={s.color}
+            strokeWidth={i1 - i0 > innerW ? 1.25 : 2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            strokeDasharray={s.dashed ? "6 4" : undefined}
+          />
+        ))}
+      </g>
+
+      {selection && (
+        <rect
+          x={Math.min(...selection)}
+          y={M.t}
+          width={Math.abs(selection[1] - selection[0])}
+          height={innerH}
+          fill="#2a78d6"
+          fillOpacity={0.12}
+          stroke="#2a78d6"
+          strokeDasharray="3 2"
+          pointerEvents="none"
         />
-      ))}
+      )}
 
       <rect x={M.l} y={M.t} width={innerW} height={innerH} fill="none" stroke={FRAME} />
 
@@ -359,6 +503,85 @@ function PlotSvg({
         {xLabel} [{xUnit}]
       </text>
     </svg>
+  );
+}
+
+// First index with x[i] >= v (x is ascending).
+function lowerBound(x: number[], v: number) {
+  let lo = 0;
+  let hi = x.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (x[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+// Polyline points for x[i0..i1]. With more points than pixels, each pixel column keeps its
+// first, min, max and last value (M4), so peaks and dips stay visible at any zoom level.
+function linePoints(
+  x: number[],
+  values: number[],
+  i0: number,
+  i1: number,
+  sx: (v: number) => number,
+  sy: (v: number) => number,
+) {
+  const out: string[] = [];
+  const push = (i: number) => Number.isFinite(values[i]) && out.push(`${sx(x[i]).toFixed(1)},${sy(values[i]).toFixed(1)}`);
+  if (i1 < i0) return "";
+  const width = sx(x[i1]) - sx(x[i0]);
+  if (i1 - i0 < width * 4) {
+    for (let i = i0; i <= i1; i++) push(i);
+    return out.join(" ");
+  }
+  let col = Math.floor(sx(x[i0]));
+  let first = i0;
+  let last = i0;
+  let min = i0;
+  let max = i0;
+  const flush = () => {
+    const picks = [first, min, max, last].filter((v, k, a) => a.indexOf(v) === k).sort((a, b) => a - b);
+    picks.forEach(push);
+  };
+  for (let i = i0; i <= i1; i++) {
+    const c = Math.floor(sx(x[i]));
+    if (c !== col) {
+      flush();
+      col = c;
+      first = min = max = i;
+    }
+    last = i;
+    if (values[i] < values[min]) min = i;
+    if (values[i] > values[max]) max = i;
+  }
+  flush();
+  return out.join(" ");
+}
+
+function ZoomButton({
+  title,
+  onClick,
+  disabled,
+  children,
+}: {
+  title: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-gray-900 transition-colors first:rounded-l-md last:rounded-r-md hover:bg-gray-100 hover:text-gray-1000 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+    >
+      {children}
+    </button>
   );
 }
 

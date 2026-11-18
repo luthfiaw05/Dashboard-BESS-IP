@@ -3,7 +3,7 @@
 // model_helpers.py), "todo" = something is missing or would be rejected,
 // "off" = an optional section that is switched off.
 
-import { activeGeneratorIds, annualizationFactor, operationMode, pairTmlMw, type Form, type GeneratorRow, type Num } from "@/lib/model";
+import { activeGeneratorIds, annualizationFactor, isDailyProfile, operationMode, pairTmlMw, type Form, type GeneratorRow, type Num } from "@/lib/model";
 
 export type StepStatus = { state: "done" | "todo" | "off"; missing: string[] };
 
@@ -26,6 +26,11 @@ function loadData(f: Form): StepStatus {
   if (!empty(l.timestamp_column) && l.timestamp_column === l.load_column) missing.push("Time and load columns must differ");
   if (!(typeof l.interval_minutes === "number" && l.interval_minutes > 0)) missing.push("Data interval > 0");
   if (l.profile_mode === "daily_percentile" && !inRange(l.profile_percentile, 0, 100)) missing.push("Load percentile 0–100");
+  if (
+    l.profile_mode === "daily_binned_mode" &&
+    !(typeof l.profile_bins === "number" && Number.isInteger(l.profile_bins) && l.profile_bins >= 1 && l.profile_bins <= 1000)
+  )
+    missing.push("Load bins: whole number 1–1000");
   if (l.profile_mode === "chronological" && l.duration_hours.trim() && !(Number(l.duration_hours) > 0))
     missing.push("Duration must be a positive number of hours");
   if (annualizationFactor(f) === null) missing.push("Valid annualization factor");
@@ -88,7 +93,7 @@ function solar(f: Form): StepStatus {
   if (empty(s.availability_column)) missing.push("Availability column");
   if (!empty(s.availability_column) && (s.availability_column === f.load.timestamp_column || s.availability_column === f.load.load_column))
     missing.push("Availability column must differ from time/load columns");
-  if (f.load.profile_mode === "daily_percentile" && !inRange(s.profile_percentile, 0, 100)) missing.push("PV percentile 0–100");
+  if (isDailyProfile(f.load.profile_mode) && !inRange(s.profile_percentile, 0, 100)) missing.push("PV percentile 0–100");
   return status(missing);
 }
 
@@ -170,7 +175,7 @@ function solver(f: Form): StepStatus {
   if (!s.solver) missing.push("Solver");
   if (!(typeof s.load_shedding_penalty_per_mwh === "number" && s.load_shedding_penalty_per_mwh >= 0)) missing.push("Unserved-load penalty ≥ 0");
   if (!(typeof s.time_limit_seconds === "number" && s.time_limit_seconds >= 0)) missing.push("Time limit ≥ 0");
-  if (!inRange(s.mip_gap, 0, 1)) missing.push("Relative MIP gap 0–1");
+  if (!inRange(s.mip_gap, 0, 1)) missing.push("Relative MIP gap 0–100 %");
   // Solver/mode combinations the engine rejects. Quadratic costs are linearized into a
   // MILP, so every solver handles them; only the no-BESS warm start needs Gurobi.
   if (f.optimization_mode === "full_horizon_no_bess_mip_start") {

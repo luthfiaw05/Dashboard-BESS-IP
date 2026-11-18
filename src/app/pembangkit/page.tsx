@@ -328,7 +328,8 @@ function GeneratorCard({
           {method !== "points" && method !== "" && (
             <p className="-mt-1 text-label-12 text-gray-900">The model linearizes this quadratic cost into {segments} segments.</p>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          {/* items-end: the inputs line up even when a label wraps to two lines. */}
+          <div className="grid grid-cols-2 items-end gap-3">
             {num("Capacity factor (min)", "capacity_factor_min_pct", "%", 0)}
             {num("EAF (max)", "capacity_factor_max_pct", "%", 0)}
           </div>

@@ -58,8 +58,8 @@ export default function SolverPage() {
                     value: "gurobi",
                     label: "Gurobi",
                     title: gurobiReady
-                      ? "Licensed Gurobi online (cloud worker or model computer)."
-                      : "Needs a computer with a Gurobi license online.",
+                      ? "Licensed Gurobi on this computer."
+                      : "Needs a Gurobi license on this computer.",
                   },
                   { value: "scip", label: "SCIP", title: "Open source, no license. Runs on the model computer. Slower than Gurobi; no warm start." },
                   {
@@ -71,34 +71,14 @@ export default function SolverPage() {
                 onChange={(v) => set({ solver: v })}
               />
             </SettingRow>
-            <SettingRow
-              label="Runs on"
-              help={
-                workersError
-                  ? `Worker status unavailable: ${workersError}`
-                  : availability && !availability.online
-                    ? availability.target === "local"
-                      ? "Offline. The run waits in the queue until the model computer is on."
-                      : "Offline."
-                    : availability?.worker
-                      ? `${availability.worker.worker_id} · last seen ${fmtDateTime(availability.worker.heartbeat_at)}`
-                      : undefined
-              }
-            >
-              <span className="text-label-13 font-medium">
-                {availability ? (
-                  <>
-                    <span className="capitalize">{TARGET_NAMES[availability.target]}</span>
-                    {" · "}
-                    <span className={availability.ready ? "text-green-900" : availability.online ? "text-amber-900" : "text-gray-900"}>
-                      {availability.ready ? "online" : availability.online ? "solver not ready" : "offline"}
-                    </span>
-                  </>
-                ) : (
-                  "—"
-                )}
-              </span>
-            </SettingRow>
+            {/* Everything runs on this computer, so there is no "Runs on" row; only a problem is shown. */}
+            {(workersError || (availability && !availability.ready)) && (
+              <Notice tone="warning">
+                {workersError
+                  ? `Solver status unavailable: ${workersError}`
+                  : `${s.solver === "gurobi" ? "Gurobi" : s.solver === "scip" ? "SCIP" : "HiGHS"} is not ready on this computer.`}
+              </Notice>
+            )}
             <SettingRow label="Unserved-load penalty" param="load_shedding_penalty_per_mwh">
               <div className="w-44">
                 <Field unit="$/MWh">
@@ -130,8 +110,16 @@ export default function SolverPage() {
             <Field label="Time limit" param="time_limit_seconds" unit="s" help="0 = no limit">
               <NumInput value={s.time_limit_seconds} min={0} max={7200} step={1} onChange={(v) => set({ time_limit_seconds: v })} />
             </Field>
-            <Field label="Relative MIP gap" param="mip_gap" unit="fraction" help="0.0005 = 0.05%">
-              <NumInput value={s.mip_gap} min={0} max={1} onChange={(v) => set({ mip_gap: v })} />
+            {/* Entered in %, stored as the solver's fraction (0.05 % → 0.0005). Default 0.05 %. */}
+            <Field label="Relative MIP gap" param="mip_gap" unit="%" help="Default 0.05 %. The solver stops once it is this close to the best bound.">
+              <NumInput
+                value={s.mip_gap === null ? null : Number((s.mip_gap * 100).toPrecision(12))}
+                min={0}
+                max={100}
+                step={0.01}
+                placeholder="0.05"
+                onChange={(v) => set({ mip_gap: v === null ? null : Number((v / 100).toPrecision(12)) })}
+              />
             </Field>
             {warm && (
               <Field label="Time limit of the initial no-BESS solve" param="no_bess_warm_start_time_limit_seconds" unit="s" help="0 = no limit">
@@ -357,7 +345,7 @@ function QueuedRun({ request }: { request: RunRequest }) {
       <ProgressTracker request={request} />
       {request.status === "queued" && (
         <Notice>
-          Queued in Supabase. The {where} picks it up within a few seconds while it is online; until then the request waits.
+          Starting on {where}…
         </Notice>
       )}
       {request.status === "running" && request.heartbeat_at && (

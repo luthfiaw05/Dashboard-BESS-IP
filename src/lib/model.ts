@@ -63,8 +63,10 @@ export type Form = {
     timestamp_column: Num;
     load_column: Num;
     interval_minutes: Num;
-    profile_mode: "" | "chronological" | "daily_percentile";
+    profile_mode: "" | "chronological" | "daily_percentile" | "daily_binned_mode";
     profile_percentile: Num;
+    /** Binned daily mode: equal-width load bins per clock time (1–1000). */
+    profile_bins?: Num;
     start: string;
     duration_hours: string;
   };
@@ -166,6 +168,7 @@ export const EMPTY_FORM: Form = {
     interval_minutes: null,
     profile_mode: "",
     profile_percentile: null,
+    profile_bins: null,
     start: "",
     duration_hours: "",
   },
@@ -288,10 +291,15 @@ export function sensitivityRows(form: Form): SensitivityRow[] {
   return rows;
 }
 
+/** Both daily modes (percentile, binned) model one representative 24-hour day. */
+export function isDailyProfile(mode: string | null | undefined): boolean {
+  return mode === "daily_percentile" || mode === "daily_binned_mode";
+}
+
 // Annualization factor shown by app.py lines 1854-1880.
 // 365 × 24 ÷ simulated hours (1 when the duration is blank), as the engine computes it.
 export function autoAnnualizationFactor(form: Form): number | null {
-  const text = form.load.profile_mode === "daily_percentile" ? "24" : form.load.duration_hours.trim();
+  const text = isDailyProfile(form.load.profile_mode) ? "24" : form.load.duration_hours.trim();
   if (!text) return 1;
   const v = Number(text);
   return Number.isFinite(v) && v > 0 ? (365 * 24) / v : null;

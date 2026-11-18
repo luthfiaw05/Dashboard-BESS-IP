@@ -47,10 +47,15 @@ export function typicalDayLabel(result: ResultSet | null | undefined): string | 
   if (!result) return null;
   const settings = (result.run_parameters as { input_settings?: { controls?: Record<string, unknown> } }).input_settings;
   const controls = settings?.controls;
+  const binned = controls?.profile_mode === "Binned daily profile (most frequent)";
   const statistical = controls
-    ? controls.profile_mode === "Statistical daily profile"
+    ? controls.profile_mode === "Statistical daily profile" || binned
     : result.dispatch.timestamp.length > 0 && result.dispatch.timestamp.every((t) => t.startsWith("2000-01-01"));
   if (!statistical) return null;
+  if (binned) {
+    const bins = Number(controls?.load_profile_bins);
+    return `Typical day (most frequent of ${Number.isFinite(bins) ? bins : "—"} load bins)`;
+  }
   const p = controls?.load_profile_percentile;
   const pText = typeof p === "number" || (typeof p === "string" && p.trim() !== "") ? `P${Number(p)} ` : "";
   return `Typical day (${pText}daily load profile)`;

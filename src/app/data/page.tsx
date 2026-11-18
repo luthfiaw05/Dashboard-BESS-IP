@@ -6,7 +6,15 @@ import { useAppState } from "@/components/app-state";
 import { PfChart, SERIES } from "@/components/pf-chart";
 import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
 import { api, errorText, type LoadSeries } from "@/lib/api";
-import { OPTIMIZATION_MODES, annualizationFactor, autoAnnualizationFactor, fmt, type Form, type OptimizationMode } from "@/lib/model";
+import {
+  OPTIMIZATION_MODES,
+  annualizationFactor,
+  autoAnnualizationFactor,
+  fmt,
+  isDailyProfile,
+  type Form,
+  type OptimizationMode,
+} from "@/lib/model";
 import { useTemplates } from "@/lib/templates";
 import { useLoadFile } from "@/lib/use-load-file";
 
@@ -92,7 +100,8 @@ export default function DataPage() {
   const numericColumns = file.info?.numeric_columns;
   const timestampOptions = dateColumns ? columns.filter((c) => dateColumns.includes(c.value)) : columns;
   const loadOptions = numericColumns ? columns.filter((c) => numericColumns.includes(c.value)) : columns;
-  const statistical = l.profile_mode === "daily_percentile";
+  const statistical = isDailyProfile(l.profile_mode);
+  const binned = l.profile_mode === "daily_binned_mode";
 
   // Column numbers kept from another file can point at the wrong kind of column:
   // replace them once the new file's columns are known; valid choices are left alone.
@@ -207,11 +216,13 @@ export default function DataPage() {
               label="Profile type"
               param="load.profile_mode"
               help={
-                statistical
-                  ? "Same percentile for each hour across all days: one representative day."
-                  : l.profile_mode === "chronological"
-                    ? "Time-series as-is matching the simulation period."
-                    : undefined
+                binned
+                  ? "At each clock time, the midpoint of the most frequent load bin across all days: one representative day."
+                  : statistical
+                    ? "Same percentile for each clock time across all days: one representative day."
+                    : l.profile_mode === "chronological"
+                      ? "Time-series as-is matching the simulation period."
+                      : undefined
               }
             >
               <Segmented
@@ -220,8 +231,11 @@ export default function DataPage() {
                 options={[
                   { value: "chronological", label: "Chronological" },
                   { value: "daily_percentile", label: "Daily percentile" },
+                  { value: "daily_binned_mode", label: "Binned daily" },
                 ]}
-                onChange={(v) => setLoad({ profile_mode: v })}
+                onChange={(v) =>
+                  setLoad(v === "daily_binned_mode" && l.profile_bins == null ? { profile_mode: v, profile_bins: 10 } : { profile_mode: v })
+                }
               />
             </SettingRow>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -257,7 +271,16 @@ export default function DataPage() {
               >
                 <NumInput value={l.interval_minutes} min={1} max={1440} step={1} onChange={(v) => setLoad({ interval_minutes: v })} />
               </Field>
-              {statistical && (
+              {binned && (
+                <Field
+                  label="Number of load bins"
+                  param="load.profile_bins"
+                  help="Equal-width bins per clock time; midpoint of the fullest bin is used. Ties take the lower bin."
+                >
+                  <NumInput value={l.profile_bins ?? null} min={1} max={1000} step={1} onChange={(v) => setLoad({ profile_bins: v })} />
+                </Field>
+              )}
+              {statistical && !binned && (
                 <Field label="Load percentile" param="load.profile_percentile" unit="P%" help="90 = P90">
                   <NumInput value={l.profile_percentile} min={0} max={100} onChange={(v) => setLoad({ profile_percentile: v })} />
                 </Field>
@@ -269,7 +292,7 @@ export default function DataPage() {
         <Card title="Simulation period" description="Time range and annualization factor.">
           <div className="flex flex-col gap-5">
             {statistical ? (
-              <p className="text-copy-13 text-gray-900">Daily percentile profile always models exactly 24 hours.</p>
+              <p className="text-copy-13 text-gray-900">Daily profiles always model exactly 24 hours.</p>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Start" param="load.start" help="Empty = first row of file">
@@ -441,7 +464,8 @@ function LoadSeriesChart({ form }: { form: Form }) {
     const [spec, ts, col, win] = JSON.parse(key);
     let cancelled = false;
     api
-      .series({ ...spec, timestamp_column: ts, value_column: col, ...win })
+      // Every row (a year at 15 min ≈ 35k points): the chart thins them per pixel, so zooming shows full detail.
+      .series({ ...spec, timestamp_column: ts, value_column: col, ...win, max_points: 600_000 })
       .then((data) => !cancelled && setResult({ key, data, error: null }))
       .catch((e) => !cancelled && setResult({ key, data: null, error: errorText(e) }));
     return () => {
@@ -452,8 +476,8 @@ function LoadSeriesChart({ form }: { form: Form }) {
   const current = result.key === key && key !== "";
   const data = current ? result.data : null;
   const span = data && data.hours.length ? data.hours[data.hours.length - 1] : 0;
-  const inDays = span > 72;
-  const x = data ? data.hours.map((h) => (inDays ? h / 24 : h)) : [];
+  // Always hours (user preference), also for a full year (0–8760 h).
+  const x = data ? data.hours : [];
   const series = !data
     ? [{ key: "load", label: "Load", color: SERIES.blue, values: [] }]
     : data.values
@@ -479,8 +503,9 @@ function LoadSeriesChart({ form }: { form: Form }) {
         description={data ? notes.join(" · ") : "Selected load column over time"}
         x={x}
         xLabel="t"
-        xUnit={inDays ? "d" : "h"}
+        xUnit="h"
         plotHeight={280}
+        zoomable
         empty={
           data ? undefined : error ? (
             <span className="text-red-900">{error}</span>
@@ -504,9 +529,19 @@ function LoadSeriesChart({ form }: { form: Form }) {
 function DailyProfilePreview({ form }: { form: Form }) {
   const file = useLoadFile(form);
   const l = form.load;
+  const binned = l.profile_mode === "daily_binned_mode";
+  // Every input that changes the profile is in the key, so the chart redraws on each change.
+  const method = binned
+    ? { method: "daily_binned_mode" as const, bins: l.profile_bins ?? null }
+    : { method: "daily_percentile" as const, percentile: l.profile_percentile };
   const ready =
-    file.spec && l.timestamp_column !== null && l.load_column !== null && l.interval_minutes && l.profile_percentile !== null;
-  const key = ready ? JSON.stringify([file.spec, l.timestamp_column, l.load_column, l.interval_minutes, l.profile_percentile]) : "";
+    file.spec &&
+    l.timestamp_column !== null &&
+    l.load_column !== null &&
+    l.interval_minutes &&
+    (binned ? l.profile_bins != null : l.profile_percentile !== null);
+  const key = ready ? JSON.stringify([file.spec, l.timestamp_column, l.load_column, l.interval_minutes, method]) : "";
+  const label = binned ? `Mode of ${l.profile_bins ?? "—"} bins` : `P${l.profile_percentile ?? "—"}`;
   const [result, setResult] = useState<{ key: string; data: { time: string[]; values: number[] } | null; error: string | null }>({
     key: "",
     data: null,
@@ -515,10 +550,10 @@ function DailyProfilePreview({ form }: { form: Form }) {
 
   useEffect(() => {
     if (!key) return;
-    const [spec, ts, col, interval, p] = JSON.parse(key);
+    const [spec, ts, col, interval, m] = JSON.parse(key);
     let cancelled = false;
     api
-      .profile({ ...spec, timestamp_column: ts, value_column: col, interval_minutes: interval, percentile: p })
+      .profile({ ...spec, timestamp_column: ts, value_column: col, interval_minutes: interval, ...m })
       .then((data) => !cancelled && setResult({ key, data, error: null }))
       .catch((e) => !cancelled && setResult({ key, data: null, error: errorText(e) }));
     return () => {
@@ -532,20 +567,30 @@ function DailyProfilePreview({ form }: { form: Form }) {
 
   return (
     <>
-      {current && result.error && <Notice tone="error">{result.error}</Notice>}
       <PfChart
         title="Daily load profile"
-        description={`Percentile P${l.profile_percentile ?? "—"} for each hour · computed by model`}
+        description={
+          binned
+            ? `Midpoint of the most frequent of ${l.profile_bins ?? "—"} load bins per clock time · computed by model`
+            : `Percentile P${l.profile_percentile ?? "—"} per clock time · computed by model`
+        }
         x={x}
         xLabel="t"
         xUnit="h"
         plotHeight={280}
-        empty={data ? undefined : "Complete file, columns, interval, and percentile to build profile."}
+        zoomable
+        empty={
+          data
+            ? undefined
+            : current && result.error
+              ? result.error
+              : `Complete file, columns, interval, and ${binned ? "number of bins" : "percentile"} to build profile.`
+        }
         plots={[
           {
             title: "Load",
             unit: "MW",
-            series: [{ key: "load", label: `P${l.profile_percentile ?? ""}`, color: SERIES.blue, values: data?.values ?? [] }],
+            series: [{ key: "load", label, color: SERIES.blue, values: data?.values ?? [] }],
           },
         ]}
         titleBlock={{

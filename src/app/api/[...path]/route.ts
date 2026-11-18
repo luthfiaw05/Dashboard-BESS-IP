@@ -1,11 +1,9 @@
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-// Server-side proxy from /api/* to the model backend (04_Dashboard/backend).
-// Locally that is http://127.0.0.1:8000. A hosted deployment sets BESS_API_URL to the
-// backend's public address (the Cloudflare tunnel) and BESS_API_KEY, which is added
-// here and never reaches the browser; the backend rejects tunnelled requests without it.
-const BACKEND = (process.env.BESS_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+// Server-side proxy from /api/* to the local model backend (04_Dashboard/backend,
+// started by backend/start.ps1 on port 8010; 8000 is taken by Docker Desktop).
+const BACKEND = (process.env.BESS_API_URL || "http://127.0.0.1:8010").replace(/\/$/, "");
 const KEY = process.env.BESS_API_KEY;
 
 // Uploads and full-year results can take a while.

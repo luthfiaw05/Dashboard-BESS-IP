@@ -35,10 +35,8 @@ export default function HistoryPage() {
         title="Run history"
         description="All saved runs. Open any of them without solving again."
       />
-      {!cloud.configured && (
-        <Notice tone="warning">Supabase is not configured (.env.local, or the Vercel environment variables).</Notice>
-      )}
       {localError && <Notice tone="error">{localError}</Notice>}
+      {/* local-only: every run is stored on this computer */}
       {cloudError && <Notice tone="error">{cloudError}</Notice>}
       {saveError && <Notice tone="error">{saveError}</Notice>}
       <Card bodyClassName="p-0">

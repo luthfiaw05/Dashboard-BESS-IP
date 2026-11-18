@@ -1,90 +1,11 @@
 "use client";
 
-// The backend copies every finished run to Supabase (table bess_runs) and removes
-// its local files; the dashboard reads saved runs from here.
+// Local-only (user decision 2026-11-18): everything runs on this computer, no Supabase.
+// Runs start directly in the local backend (backend/local_runs.py, /api/local/*) and stay
+// in its work folder (%LOCALAPPDATA%\BESS-IP\runs). Same exports as before, so pages are unchanged.
 
 import { useEffect, useState } from "react";
-import { ApiError, api, type RunResults } from "@/lib/api";
-import { supabase, supabaseConfigured } from "@/lib/supabase/client";
-
-const TABLE = "bess_runs";
-const LIST_COLUMNS = "run_id, saved_at, run_created_at, optimization_mode, solver, termination_condition, load_source, summary";
-
-export type CloudRun = {
-  run_id: string;
-  saved_at: string;
-  run_created_at: string | null;
-  optimization_mode: string | null;
-  solver: string | null;
-  termination_condition: string | null;
-  load_source: string | null;
-  summary: Record<string, unknown>;
-};
-
-const fail = (what: string, message: string) => new Error(`Supabase (${what}): ${message}`);
-
-export const cloud = {
-  configured: supabaseConfigured,
-
-  async list(): Promise<CloudRun[]> {
-    // Production runs only; test runs (QA, smoke tests) stay in the database as evidence.
-    const { data, error } = await supabase()
-      .from(TABLE)
-      .select(LIST_COLUMNS)
-      .eq("run_type", "production")
-      .order("saved_at", { ascending: false })
-      .limit(200);
-    if (error) throw fail("run list", error.message);
-    return (data ?? []) as CloudRun[];
-  },
-
-  async results(runId: string): Promise<RunResults | null> {
-    const { data, error } = await supabase().from(TABLE).select("results").eq("run_id", runId).maybeSingle();
-    if (error) throw fail("run results", error.message);
-    return (data?.results as RunResults | undefined) ?? null;
-  },
-
-  // Only the run's input (not the full results) for restoring the form.
-  async input(runId: string): Promise<RunResults["input"]> {
-    const { data, error } = await supabase().from(TABLE).select("input:results->input").eq("run_id", runId).maybeSingle();
-    if (error) throw fail("run input", error.message);
-    return (data as { input: RunResults["input"] } | null)?.input ?? null;
-  },
-
-  // Every run goes through the queue. The dashboard server submits it (src/app/queue/route.ts);
-  // the database picks the worker from the solver. The same key on a retry returns the same request.
-  async enqueue(payload: unknown, idempotencyKey: string): Promise<RunRequest> {
-    const res = await fetch("/queue", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ payload, idempotency_key: idempotencyKey }),
-    }).catch(() => null);
-    if (!res) throw new Error("The dashboard server cannot be reached. Check the connection and try again.");
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new QueueError(data?.detail ?? "The run could not be queued.", data?.code ?? "QUEUE_ERROR");
-    return data as RunRequest;
-  },
-
-  async cancel(id: number): Promise<RunRequest> {
-    const res = await fetch(`/queue?id=${id}`, { method: "DELETE" }).catch(() => null);
-    if (!res) throw new Error("The dashboard server cannot be reached. Check the connection and try again.");
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.detail ?? "The run could not be stopped.");
-    return data as RunRequest;
-  },
-
-  async request(id: number): Promise<RunRequest | null> {
-    const { data, error } = await supabase().from(QUEUE).select(REQUEST_COLUMNS).eq("id", id).maybeSingle();
-    if (error) throw fail("run request", error.message);
-    return (data as RunRequest | null) ?? null;
-  },
-
-  async workers(): Promise<Worker[]> {
-    const { data, error } = await supabase().from("bess_workers").select("worker_id, execution_target, solvers, version, heartbeat_at, current_request_id");
-    if (error) throw fail("workers", error.message);
-    return (data ?? []) as Worker[];
-  },
-};
+import { api, type RunResults } from "@/lib/api";
 
 export class QueueError extends Error {
   constructor(
@@ -95,10 +16,6 @@ export class QueueError extends Error {
   }
 }
 
-const QUEUE = "bess_run_requests";
-const REQUEST_COLUMNS =
-  "id, created_at, status, run_id, message, claimed_by, updated_at, solver, execution_target, attempt, max_attempts, heartbeat_at, started_at, finished_at, solver_status, error_code, cancel_requested_at, progress";
-
 export type ExecutionTarget = "local" | "cloud";
 
 export type RunRequest = {
@@ -106,9 +23,7 @@ export type RunRequest = {
   created_at: string;
   // Job status. The solver's own outcome (optimal, infeasible, time limit…) is solver_status.
   status: "queued" | "running" | "done" | "failed" | "cancelled";
-  // Set when someone pressed Stop; the worker stops the run within seconds.
   cancel_requested_at: string | null;
-  // Live progress written by the worker every few seconds (supabase/queue_v5_progress.sql).
   progress: RunProgress | null;
   run_id: string | null;
   message: string | null;
@@ -146,25 +61,58 @@ export type Worker = {
   current_request_id: number | null;
 };
 
-// Same rule as bess_worker_online() in queue_v2.sql.
-export const workerOnline = (w: Worker) => Date.now() - new Date(w.heartbeat_at).getTime() < 2 * 60_000;
-
-// Same routing as submit_run_request() in queue_v3_local_gurobi.sql (the database decides; this is
-// for display): Gurobi goes to a licensed cloud worker, else to a licensed model computer.
-export function targetOf(solver: string, workers: Worker[] | null): ExecutionTarget {
-  if (solver !== "gurobi") return "local";
-  const licensed = (target: ExecutionTarget) =>
-    (workers ?? []).some((w) => w.execution_target === target && workerOnline(w) && w.solvers.gurobi?.ready);
-  return licensed("cloud") || !licensed("local") ? "cloud" : "local";
+async function local<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init).catch(() => null);
+  if (!res) throw new Error("The local backend is not responding. Start it with backend/start.ps1.");
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new QueueError(data?.detail ?? "The request failed.", res.status === 409 ? "WORKER_BUSY" : "ENGINE_ERROR");
+  return data as T;
 }
 
-export const TARGET_NAMES: Record<ExecutionTarget, string> = { local: "model computer", cloud: "cloud worker" };
+export const cloud = {
+  // No cloud storage: runs stay on this computer.
+  configured: false,
 
-// Worker list, refreshed every 30 s.
+  enqueue: (payload: unknown, _idempotencyKey: string) =>
+    local<RunRequest>("/api/local/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ payload }),
+    }),
+
+  cancel: (id: number) => local<RunRequest>(`/api/local/requests/${id}/cancel`, { method: "POST" }),
+
+  request: (id: number) => local<RunRequest | null>(`/api/local/requests/${id}`),
+
+  // The local backend is the only worker.
+  async workers(): Promise<Worker[]> {
+    const info = await local<{ version: string; solvers: Record<string, SolverReadiness> }>("/api/local/info");
+    return [
+      {
+        worker_id: "this computer",
+        execution_target: "local",
+        solvers: info.solvers,
+        version: info.version,
+        heartbeat_at: new Date().toISOString(),
+        current_request_id: null,
+      },
+    ];
+  },
+};
+
+export const workerOnline = (_w: Worker) => true;
+
+// Every solver (HiGHS, SCIP, Gurobi) runs on this computer.
+export function targetOf(_solver: string, _workers: Worker[] | null): ExecutionTarget {
+  return "local";
+}
+
+export const TARGET_NAMES: Record<ExecutionTarget, string> = { local: "this computer", cloud: "cloud worker" };
+
+// Solver readiness of this computer, refreshed every 60 s.
 export function useWorkers() {
   const [state, setState] = useState<{ workers: Worker[] | null; error: string | null }>({ workers: null, error: null });
   useEffect(() => {
-    if (!cloud.configured) return;
     let cancelled = false;
     const load = () =>
       cloud
@@ -172,7 +120,7 @@ export function useWorkers() {
         .then((workers) => !cancelled && setState({ workers, error: null }))
         .catch((e) => !cancelled && setState({ workers: null, error: String(e?.message ?? e) }));
     load();
-    const timer = setInterval(load, 30_000);
+    const timer = setInterval(load, 60_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -181,31 +129,15 @@ export function useWorkers() {
   return state;
 }
 
-// Retry for a finished run whose automatic save failed; the backend saves it and removes the local copy.
-export async function saveRunToCloud(runId: string) {
-  await api.saveToCloud(runId);
+export async function saveRunToCloud(_runId: string) {
+  throw new Error("Runs are kept on this computer.");
 }
 
-// Results from the local backend, or from Supabase when the run is not available locally.
 export async function loadResults(runId: string): Promise<{ data: RunResults; source: "local" | "cloud" }> {
-  try {
-    return { data: await api.results(runId), source: "local" };
-  } catch (e) {
-    if (!cloud.configured) throw e;
-    const data = await cloud.results(runId);
-    if (data) return { data, source: "cloud" };
-    throw e instanceof ApiError ? e : new Error(String(e));
-  }
+  return { data: await api.results(runId), source: "local" };
 }
 
-// The form a run was started with, from Supabase or else the local backend.
 export async function loadRunForm(runId: string): Promise<unknown | null> {
-  if (cloud.configured) {
-    try {
-      const input = await cloud.input(runId);
-      if (input?.dashboard_form) return input.dashboard_form;
-    } catch {}
-  }
   try {
     return (await api.results(runId)).input?.dashboard_form ?? null;
   } catch {
@@ -225,63 +157,38 @@ export type RunEntry = {
   cloud: boolean;
 };
 
-// Runs from the backend and from Supabase, merged by run_id, newest first.
+// Runs in the local work folder, newest first.
 export function useRunList(refreshKey: unknown) {
-  const [state, setState] = useState<{
-    entries: RunEntry[] | null;
-    localError: string | null;
-    cloudError: string | null;
-  }>({ entries: null, localError: null, cloudError: null });
+  const [state, setState] = useState<{ entries: RunEntry[] | null; localError: string | null; cloudError: string | null }>({
+    entries: null,
+    localError: null,
+    cloudError: null,
+  });
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([api.runs(), cloud.configured ? cloud.list() : Promise.resolve([] as CloudRun[])]).then(
-      ([local, remote]) => {
+    api
+      .runs()
+      .then((runs) => {
         if (cancelled) return;
-        const byId = new Map<string, RunEntry>();
-        if (local.status === "fulfilled") {
-          for (const r of local.value)
-            byId.set(r.run_id, {
-              run_id: r.run_id,
-              created_at: r.created_at,
-              optimization_mode: r.optimization_mode,
-              load_source: r.load_source,
-              solver: null,
-              termination_condition: r.termination_condition ?? r.solver_status,
-              status: r.status,
-              local: true,
-              cloud: false,
-            });
-        }
-        if (remote.status === "fulfilled") {
-          for (const r of remote.value) {
-            const known = byId.get(r.run_id);
-            if (known) {
-              known.cloud = true;
-              known.solver = r.solver;
-            } else
-              byId.set(r.run_id, {
-                run_id: r.run_id,
-                created_at: r.run_created_at,
-                optimization_mode: r.optimization_mode,
-                load_source: r.load_source,
-                solver: r.solver,
-                termination_condition: r.termination_condition,
-                status: "done",
-                local: false,
-                cloud: true,
-              });
-          }
-        }
-        // run_id starts with the run's start time (run_YYYYMMDD_HHMMSS), so it orders every run, failed ones included.
-        const entries = [...byId.values()].sort((a, b) => b.run_id.localeCompare(a.run_id));
-        const reason = (r: PromiseSettledResult<unknown>) =>
-          // The local list is optional away from the model computer; the cloud list is what matters there.
-          r.status === "rejected" ? (r.reason instanceof ApiError && r.reason.offline ? null : String(r.reason?.message ?? r.reason)) : null;
-        setState({ entries, localError: reason(local), cloudError: reason(remote) });
-      },
-    );
+        const entries = runs
+          .map<RunEntry>((r) => ({
+            run_id: r.run_id,
+            created_at: r.created_at,
+            optimization_mode: r.optimization_mode,
+            load_source: r.load_source,
+            solver: null,
+            termination_condition: r.termination_condition ?? r.solver_status,
+            status: r.status,
+            local: true,
+            cloud: false,
+          }))
+          // run_id starts with the run's start time (run_YYYYMMDD_HHMMSS).
+          .sort((a, b) => b.run_id.localeCompare(a.run_id));
+        setState({ entries, localError: null, cloudError: null });
+      })
+      .catch((e) => !cancelled && setState({ entries: [], localError: String(e?.message ?? e), cloudError: null }));
     return () => {
       cancelled = true;
     };
