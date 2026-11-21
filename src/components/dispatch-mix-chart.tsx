@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toPng } from "html-to-image";
-import { ImageDown } from "lucide-react";
-import { CATEGORICAL } from "@/components/pf-chart";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { ExportMenu } from "@/components/chart-export";
+import { CATEGORICAL, ZoomButton } from "@/components/pf-chart";
 import { Field, Segmented, Select } from "@/components/ui";
 import type { ResultSet } from "@/lib/api";
 import { fmt } from "@/lib/model";
@@ -121,7 +121,6 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
   const [mode, setMode] = useState<"power" | "share">("power");
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
-  const [exporting, setExporting] = useState(false);
   const figureRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -184,33 +183,73 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
   }, [base, day, showAll]);
   const width = useWidth(wrapRef, view === "chart" && data !== null);
 
+  // Zoom: a window of interval indices [a, b) into the selection; reset when the selection changes.
+  const fullN = data?.times.length ?? 0;
+  const zoomKey = `${scenarioName}|${day}|${showAll}|${fullN}`;
+  const [zoom, setZoom] = useState<{ key: string; a: number; b: number } | null>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const zA = zoom && zoom.key === zoomKey ? zoom.a : 0;
+  const zB = zoom && zoom.key === zoomKey ? zoom.b : fullN;
+  const zoomed = zB - zA < fullN;
+  const vis = useMemo(() => (data ? sliceData(data, zA, zB) : null), [data, zA, zB]);
+
+  const n = vis?.times.length ?? 0;
+  const plotLeft = 8 + M.l;
+  const slotPx = width > 0 && n > 0 ? (width - 16 - M.l - M.r) / n : 0;
+  const indexAt = (clientX: number, clamp = false) => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (!r || slotPx <= 0) return null;
+    const i = Math.floor((clientX - r.left - plotLeft) / slotPx);
+    if (clamp) return Math.min(n - 1, Math.max(0, i));
+    return i >= 0 && i < n ? i : null;
+  };
+  function setWindow(a: number, b: number) {
+    const minSpan = Math.min(fullN, 4);
+    let lo = Math.round(Math.min(a, b));
+    let hi = Math.round(Math.max(a, b));
+    if (hi - lo < minSpan) {
+      const mid = (lo + hi) / 2;
+      lo = Math.round(mid - minSpan / 2);
+      hi = lo + minSpan;
+    }
+    if (lo < 0) [lo, hi] = [0, Math.min(fullN, hi - lo)];
+    if (hi > fullN) [lo, hi] = [Math.max(0, lo - (hi - fullN)), fullN];
+    setZoom(lo <= 0 && hi >= fullN ? null : { key: zoomKey, a: lo, b: hi });
+  }
+  function zoomBy(factor: number, center = (zA + zB) / 2) {
+    setWindow(center - (center - zA) * factor, center + (zB - center) * factor);
+  }
+  // Ctrl + scroll zooms around the cursor; plain scroll keeps scrolling the page.
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
+  useEffect(() => {
+    wheelRef.current = (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const i = indexAt(e.clientX, true);
+      zoomBy(e.deltaY < 0 ? 0.7 : 1 / 0.7, i === null ? undefined : zA + i + 0.5);
+    };
+  });
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => wheelRef.current(e);
+    el.addEventListener("wheel", h, { passive: false });
+    return () => el.removeEventListener("wheel", h);
+  }, [view, data]);
+
   if (!scenarios.length) return null;
-  const n = data?.times.length ?? 0;
   const singleDay = !showAll || days.length <= 1;
   const title = data
     ? data.typical
       ? `Dispatch energy mix · ${data.typical}`
       : singleDay
       ? `Dispatch energy mix · ${dayLabel(data.times[0])}`
-      : `Dispatch energy mix · ${dayLabel(data.times[0])} – ${dayLabel(data.times[n - 1])}`
+      : `Dispatch energy mix · ${dayLabel(data.times[0])} – ${dayLabel(data.times[fullN - 1])}`
     : "Dispatch energy mix";
-  const totalMwh = data ? data.sourceMwh.reduce((a, v) => a + v, 0) : 0;
+  const totalMwh = vis ? vis.sourceMwh.reduce((a, v) => a + v, 0) : 0;
 
-  async function exportPng() {
-    if (!figureRef.current) return;
-    setExporting(true);
-    try {
-      const url = await toPng(figureRef.current, {
-        pixelRatio: 2,
-        backgroundColor: "#ffffff",
-        filter: (node) => !(node instanceof HTMLElement && node.dataset.exportIgnore !== undefined),
-      });
-      const name = `dispatch-energy-mix_${runId ?? "run"}_${scenarioName}_${data?.typical ? "typical-day" : showAll ? "all" : day}.png`.replace(/[^\w.-]+/g, "-");
-      Object.assign(document.createElement("a"), { href: url, download: name }).click();
-    } finally {
-      setExporting(false);
-    }
-  }
+  const exportName = () =>
+    `dispatch-energy-mix_${runId ?? "run"}_${scenarioName}_${data?.typical ? "typical-day" : showAll ? "all" : day}`.replace(/[^\w.-]+/g, "-");
 
   return (
     <figure ref={figureRef} className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
@@ -223,17 +262,22 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
               {scenarios.length > 1 ? ` · ${scenarioName}` : ""}
             </p>
           </div>
-          <button
-            type="button"
-            data-export-ignore
-            onClick={exportPng}
-            disabled={exporting || !data}
-            title="Download this chart as a PNG image"
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-label-13 text-gray-900 shadow-border hover:bg-gray-100 hover:text-gray-1000 disabled:cursor-wait disabled:opacity-60"
-          >
-            <ImageDown size={14} aria-hidden />
-            {exporting ? "Exporting…" : "PNG"}
-          </button>
+          <div data-export-ignore className="flex items-center gap-2">
+          {view === "chart" && data && (
+            <div role="group" aria-label="Zoom" className="flex items-center rounded-md shadow-border">
+              <ZoomButton title="Zoom in" onClick={() => zoomBy(0.5)} disabled={n <= 4}>
+                <ZoomIn size={14} aria-hidden />
+              </ZoomButton>
+              <ZoomButton title="Zoom out" onClick={() => zoomBy(2)} disabled={!zoomed}>
+                <ZoomOut size={14} aria-hidden />
+              </ZoomButton>
+              <ZoomButton title="Show the whole range" onClick={() => setZoom(null)} disabled={!zoomed}>
+                <RotateCcw size={14} aria-hidden />
+              </ZoomButton>
+            </div>
+          )}
+          <ExportMenu target={figureRef} baseName={exportName} disabled={!data} />
+          </div>
         </div>
         <div data-export-ignore className="flex flex-wrap items-end gap-3">
           {scenarios.length > 1 && (
@@ -279,7 +323,7 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
         </div>
       </header>
 
-      {!data ? (
+      {!data || !vis ? (
         <p className="px-5 py-10 text-center text-copy-13 text-gray-900">No dispatch for this selection.</p>
       ) : (
         <>
@@ -289,15 +333,31 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
             <div
               ref={wrapRef}
               className="relative px-2 pb-2 outline-none"
+              style={{ cursor: "crosshair", touchAction: "pan-y" }}
               tabIndex={0}
               aria-label={`${title}. Use the left and right arrow keys to read each interval.`}
-              onPointerMove={(e) => {
-                const r = wrapRef.current?.getBoundingClientRect();
-                if (!r) return;
-                const inner = width - M.l - M.r;
-                const i = Math.floor(((e.clientX - r.left - 8 - M.l) / inner) * n);
-                setHover(i >= 0 && i < n ? i : null);
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                const i = indexAt(e.clientX);
+                if (i === null) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setDrag({ from: i, to: i });
               }}
+              onPointerMove={(e) => {
+                if (drag) {
+                  const i = indexAt(e.clientX, true);
+                  if (i !== null) setDrag({ ...drag, to: i });
+                }
+                setHover(indexAt(e.clientX));
+              }}
+              onPointerUp={() => {
+                if (!drag) return;
+                // Dragging across at least two intervals zooms to them; a plain click does nothing.
+                if (drag.to !== drag.from) setWindow(zA + Math.min(drag.from, drag.to), zA + Math.max(drag.from, drag.to) + 1);
+                setDrag(null);
+              }}
+              onPointerCancel={() => setDrag(null)}
+              onDoubleClick={() => setZoom(null)}
               onPointerLeave={() => setHover(null)}
               onBlur={() => setHover(null)}
               onKeyDown={(e) => {
@@ -307,10 +367,10 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
             >
               {width > 0 && (
                 <>
-                  <MixPanel data={data} mode={mode} width={width - 16} hover={hover} singleDay={singleDay} />
-                  {data.hasBess &&
-                    (data.energy > 1e-6 ? (
-                      <SocPanel data={data} width={width - 16} hover={hover} singleDay={singleDay} />
+                  <MixPanel data={vis} mode={mode} width={width - 16} hover={hover} singleDay={singleDay} />
+                  {vis.hasBess &&
+                    (vis.energy > 1e-6 ? (
+                      <SocPanel data={vis} width={width - 16} hover={hover} singleDay={singleDay} />
                     ) : (
                       <p className="px-2 py-2 text-label-12 text-gray-900">
                         The optimizer built no BESS energy capacity in this case, so there is no state of charge to show.
@@ -318,12 +378,23 @@ export function DispatchMixChart({ scenarios, runId }: { scenarios: Scenario[]; 
                     ))}
                 </>
               )}
-              {hover !== null && width > 0 && <HoverCard data={data} i={hover} width={width} />}
+              {drag && drag.to !== drag.from && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-2 bg-blue-700/10 shadow-[inset_0_0_0_1px_var(--color-blue-700)]"
+                  style={{ left: plotLeft + Math.min(drag.from, drag.to) * slotPx, width: (Math.abs(drag.to - drag.from) + 1) * slotPx }}
+                />
+              )}
+              {hover !== null && hover < n && width > 0 && !drag && <HoverCard data={vis} i={hover} width={width} />}
+              <p data-export-ignore className="px-2 pt-1 text-label-12 text-gray-900">
+                {zoomed
+                  ? `Showing ${vis.typical ? "" : `${dayLabel(vis.times[0])} `}${clock(vis.times[0])} – ${vis.typical ? "" : `${dayLabel(vis.times[n - 1])} `}${clock(vis.times[n - 1] + vis.intervalMin * 60_000)} (${n} of ${fullN} intervals). Double-click to show all.`
+                  : "Drag across the chart to zoom in · Ctrl + scroll to zoom · double-click to reset."}
+              </p>
             </div>
           ) : (
             <MixTable data={data} />
           )}
-          <ShareStrip data={data} totalMwh={totalMwh} />
+          <ShareStrip data={vis} totalMwh={totalMwh} />
         </>
       )}
       <footer className="border-t border-gray-alpha-400 px-5 py-2 text-label-12 text-gray-900">
@@ -407,14 +478,41 @@ function Legend({ data, mode }: { data: Data; mode: "power" | "share" }) {
   );
 }
 
+// The zoomed window of the selection; totals for the share strip follow the window.
+function sliceData(d: Data, a: number, b: number): Data {
+  if (a <= 0 && b >= d.times.length) return d;
+  const s = <T,>(arr: T[]) => arr.slice(a, b);
+  const sources = d.sources.map((src) => ({ ...src, values: s(src.values) }));
+  const h = d.intervalMin / 60;
+  return {
+    ...d,
+    times: s(d.times),
+    sources,
+    load: s(d.load),
+    charge: s(d.charge),
+    shed: s(d.shed),
+    supply: s(d.supply),
+    soc: s(d.soc),
+    sourceMwh: sources.map((src) => src.values.reduce((acc, v) => acc + Math.max(0, v), 0) * h),
+  };
+}
+
 function timeTicks(data: Data, singleDay: boolean) {
   const t0 = data.times[0];
   const span = data.times[data.times.length - 1] - t0;
   const hour = 3_600_000;
-  if (singleDay) {
+  // Up to two days in view: clock ticks every 1–12 h (and 15/30 min when zoomed far in).
+  if (singleDay || span <= 48 * hour) {
+    const stepMin = [15, 30, 60, 120, 180, 360, 720].find((m) => span / (m * 60_000) <= 12) ?? 720;
     const ticks: number[] = [];
-    for (let i = 0; i < data.times.length; i++) if (((data.times[i] - t0) / hour) % 2 === 0) ticks.push(i);
-    return { ticks, label: (i: number) => clock(data.times[i]) };
+    for (let i = 0; i < data.times.length; i++) {
+      const d = new Date(data.times[i]);
+      if ((d.getUTCHours() * 60 + d.getUTCMinutes()) % stepMin === 0) ticks.push(i);
+    }
+    return {
+      ticks,
+      label: (i: number) => (!singleDay && clock(data.times[i]) === "00:00" ? dayLabel(data.times[i]).slice(0, 6) : clock(data.times[i])),
+    };
   }
   const days = Math.max(1, Math.round(span / (24 * hour)));
   const every = Math.max(1, Math.ceil(days / 8));
@@ -443,9 +541,12 @@ function MixPanel({ data, mode, width, hover, singleDay }: { data: Data; mode: "
   const tops = data.times.map((_, i) => stacked.reduce((a, s) => a + s[i], 0));
   const hi = share ? 100 : Math.max(1, ...tops.map((t, i) => t + (data.hasShed ? data.shed[i] : 0)), ...data.load) * 1.08;
   const lo = share ? 0 : -Math.max(0, ...data.charge) * 1.1;
-  const yTicks = niceTicks(lo, hi, 6);
-  const y0 = Math.min(lo, yTicks[0]);
-  const y1 = Math.max(hi, yTicks[yTicks.length - 1]);
+  // Round the axis out to whole ticks so the tallest and deepest bars keep visible headroom.
+  const rough = niceTicks(lo, hi, 6);
+  const step = rough.length > 1 ? rough[1] - rough[0] : hi - lo || 1;
+  const y0 = share ? 0 : Math.floor(lo / step - 1e-9) * step;
+  const y1 = share ? 100 : Math.ceil(hi / step + 1e-9) * step;
+  const yTicks = niceTicks(y0, y1, Math.round((y1 - y0) / step)).filter((t) => t >= y0 - 1e-9 && t <= y1 + 1e-9);
   const sy = (v: number) => M.t + innerH - ((v - y0) / (y1 - y0 || 1)) * innerH;
   const { ticks, label } = timeTicks(data, singleDay);
 

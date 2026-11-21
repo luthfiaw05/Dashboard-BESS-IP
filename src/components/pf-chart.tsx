@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { toPng } from "html-to-image";
-import { ImageDown, LineChart, RotateCcw, Table2, ZoomIn, ZoomOut } from "lucide-react";
+import { LineChart, RotateCcw, Table2, ZoomIn, ZoomOut } from "lucide-react";
+import { ExportMenu } from "@/components/chart-export";
 import { fmt } from "@/lib/model";
 
 /*
@@ -79,7 +79,6 @@ export function PfChart({
 }: Props) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
-  const [exporting, setExporting] = useState(false);
   const figureRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const width = useWidth(wrapRef, !empty && view === "chart");
@@ -164,24 +163,9 @@ export function PfChart({
 
   const allSeries = plots.flatMap((p, pi) => p.series.map((s) => ({ ...s, key: `${pi}:${s.key}`, unit: p.unit })));
 
-  // Save the figure as shown (title, plots or table, legend, footer) as a 2× PNG;
-  // the on-screen controls are left out of the image.
-  async function exportPng() {
-    if (!figureRef.current) return;
-    setExporting(true);
-    try {
-      const url = await toPng(figureRef.current, {
-        pixelRatio: 2,
-        backgroundColor: "#ffffff",
-        filter: (node) => !(node instanceof HTMLElement && node.dataset.exportIgnore !== undefined),
-      });
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
-      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}_${stamp}.png`;
-      Object.assign(document.createElement("a"), { href: url, download: name }).click();
-    } finally {
-      setExporting(false);
-    }
-  }
+  // File name of an export: the chart title and a time stamp.
+  const exportName = () =>
+    `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
 
   return (
     <figure ref={figureRef} className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
@@ -204,16 +188,7 @@ export function PfChart({
               </ZoomButton>
             </div>
           )}
-          <button
-            type="button"
-            onClick={exportPng}
-            disabled={exporting}
-            title="Download this chart as a PNG image"
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-label-13 text-gray-900 shadow-border transition-colors hover:bg-gray-100 hover:text-gray-1000 disabled:cursor-wait disabled:opacity-60"
-          >
-            <ImageDown size={14} aria-hidden />
-            {exporting ? "Exporting…" : "PNG"}
-          </button>
+          <ExportMenu target={figureRef} baseName={exportName} />
           <div role="group" aria-label="View" className="flex rounded-md bg-gray-100 p-0.5">
             <ViewButton active={view === "chart"} onClick={() => setView("chart")} icon={<LineChart size={14} />}>
               Chart
@@ -560,7 +535,7 @@ function linePoints(
   return out.join(" ");
 }
 
-function ZoomButton({
+export function ZoomButton({
   title,
   onClick,
   disabled,
@@ -731,8 +706,10 @@ function niceTicks(lo: number, hi: number, count: number) {
   const start = Math.floor(lo / step) * step;
   const end = Math.ceil(hi / step) * step;
   const ticks: number[] = [];
-  for (let v = start; v <= end + step / 2; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
-  return ticks;
+  // Rounded to the step (not to a fixed 1e-6), so a near-flat series such as ±1e-7 still
+  // gets distinct ticks.
+  for (let v = start; v <= end + step / 2; v += step) ticks.push(Number((Math.round(v / step) * step).toPrecision(12)));
+  return [...new Set(ticks)];
 }
 
 // `mounted` changes whenever the measured element is (re)created: the chart area only

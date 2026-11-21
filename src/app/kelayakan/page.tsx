@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Download, RotateCcw, Target, Upload } from "lucide-react";
+import Link from "next/link";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Download, RotateCcw, Target, Upload, X } from "lucide-react";
 import { PfChart, SERIES } from "@/components/pf-chart";
 import { Button, Card, Field, Notice, NumInput, PageHeader, Segmented, Switch } from "@/components/ui";
 import { XErr, type Scalar } from "@/lib/excel/engine";
 import { englishLabel, englishUnit } from "@/lib/feasibility-labels";
 import {
   INPUT_SHEET,
-  SUMMARY_SHEET,
+  applyCfCap,
+  applyRunCase,
+  getInput,
+  setInput as setWorkbookInput,
+  summaryValue,
   tariffForIrr,
   openFeasibilityWorkbook,
   summaryRow,
@@ -17,15 +22,17 @@ import {
   type FeasibilityModel,
   type InputField,
   type InputRow,
+  type CfCap,
   type Scenario,
 } from "@/lib/feasibility-workbook";
+import { clearSelection, readSelection, type FeasibilitySelection } from "@/lib/feasibility-selection";
 import { fmt } from "@/lib/model";
 
 // Financial feasibility of the BESS per scenario, computed by the project's own workbook:
 // every formula of the .xlsx runs in the browser (src/lib/excel), so changing an input here
 // gives the result Excel would give. Nothing is uploaded or stored on a server.
 
-const PROJECT_WORKBOOK = "Analisis Kelayakan BESS IP (30 OKTOBER 2026).xlsx";
+const PROJECT_WORKBOOK = "Analisis Kelayakan BESS IP (16 November 2026).xlsx";
 const STORAGE_PREFIX = "bess-feasibility-v2:";
 const SCENARIO_COLORS = [SERIES.blue, SERIES.orange, SERIES.aqua, SERIES.ink];
 
@@ -38,6 +45,12 @@ const KEY_ROWS = new Set([
   "INCOME TAX (PPH)",
   "NET CASHFLOW",
   "NET CASHFLOW KUMULATIF",
+  // 16 Nov 2026 layout (3_Financial Model BESS)
+  "ENERGY SALES IMPROVEMENT (PENINGKATAN PRODUKSI RATA-RATA)",
+  "TOTAL ADDITIONAL REVENUE (TOTAL TAMBAHAN PENDAPATAN)",
+  "TOTAL COST BESS",
+  "TOTAL ADDITIONAL FUEL COST (TOTAL BIAYA TAMBAHAN BAHAN BAKAR)",
+  "CASH FLOW EBITDA",
 ]);
 
 type Overrides = Record<string, Scalar>;
@@ -51,6 +64,17 @@ export default function FeasibilityPage() {
   const [tableScenario, setTableScenario] = useState(0);
   const [allRows, setAllRows] = useState(false);
   const [fullSummary, setFullSummary] = useState(false);
+  const [selection, setSelection] = useState<FeasibilitySelection | null>(null);
+  const [activeCase, setActiveCase] = useState<number | null>(null);
+
+  // Cases sent from Run results (technically feasible only), read once on open.
+  useEffect(() => {
+    queueMicrotask(() => {
+      const sel = readSelection();
+      setSelection(sel);
+      setActiveCase(sel?.cases.length ? 0 : null);
+    });
+  }, []);
 
   async function open(name: string, buffer: ArrayBuffer) {
     setBusy(true);
@@ -62,7 +86,7 @@ export default function FeasibilityPage() {
         saved = JSON.parse(localStorage.getItem(STORAGE_PREFIX + name) ?? "{}");
       } catch {}
       // Saved values equal to the workbook's are not changes.
-      for (const [addr, v] of Object.entries(saved)) if (sameValue(m.engine.get(INPUT_SHEET, addr), v)) delete saved[addr];
+      for (const [addr, v] of Object.entries(saved)) if (sameValue(getInput(m, addr), v)) delete saved[addr];
       setModel(m);
       setOverrides(saved);
       setSection(m.inputs.find((r) => r.kind === "section")?.no ?? "");
@@ -105,10 +129,10 @@ export default function FeasibilityPage() {
     engine.reset();
     // The workbook's own value of each input, for "changed" marks and per-field reset.
     const original = new Map<string, Scalar>();
-    for (const r of model.inputs) if (r.kind === "field" && !r.calculated) original.set(r.addr, engine.get(INPUT_SHEET, r.addr));
-    for (const [addr, v] of Object.entries(overrides)) engine.set(INPUT_SHEET, addr, v);
-    const input = (addr: string) => engine.get(INPUT_SHEET, addr);
-    const summary = (s: Scenario, row: number) => engine.get(SUMMARY_SHEET, `${s.column}${row}`);
+    for (const r of model.inputs) if (r.kind === "field" && !r.calculated) original.set(r.addr, getInput(model, r.addr));
+    const cap = applyState(model, overrides, selection, activeCase);
+    const input = (addr: string) => getInput(model, addr);
+    const summary = (s: Scenario, row: number) => summaryValue(model, s, row);
     const scenarios = model.scenarios.map((s) => {
       const rows = yearRows(model, s.sheet);
       const cut = rows.findIndex((r) => /data grafik/i.test(r.label));
@@ -116,8 +140,8 @@ export default function FeasibilityPage() {
       const series = (label: string) => (table.find((r) => r.label.toUpperCase() === label)?.values ?? []).map(num);
       return { ...s, table, series };
     });
-    return { input, summary, scenarios, original };
-  }, [model, overrides]);
+    return { input, summary, scenarios, original, cap };
+  }, [model, overrides, selection, activeCase]);
 
   const setInput = (addr: string, v: Scalar) =>
     setOverrides((o) => {
@@ -144,6 +168,21 @@ export default function FeasibilityPage() {
     { label: "Cost of energy (A–E)", row: kpi(/^total cost of energy \(a/i), unit: "USD/kWh", show: (v: Scalar) => show(v, "USD/kWh") },
   ];
   const resultRows = new Set(results.map((r) => r.row?.row));
+
+  const caseResults = useMemo(() => {
+    if (!model || !selection?.cases.length) return null;
+    const engine = model.engine;
+    const out = selection.cases.map((_, i) => {
+      engine.reset();
+      applyState(model, overrides, selection, i);
+      return model.scenarios.map((s) => results.map((r) => (r.row ? summaryValue(model, s, r.row.row) : null)));
+    });
+    engine.reset();
+    applyState(model, overrides, selection, activeCase);
+    return out;
+    // results only depends on model.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, overrides, selection, activeCase, view]);
   const discountField = model?.inputs.find((r): r is InputField => r.kind === "field" && /discount rate/i.test(r.label));
   const discount = view && discountField ? num(view.input(discountField.addr)) : Number.NaN;
 
@@ -176,6 +215,104 @@ export default function FeasibilityPage() {
       />
 
       {error && <Notice tone="error">{error}</Notice>}
+
+      <Card
+        title="Scenarios from run results"
+        description={
+          selection
+            ? `Run ${selection.runId} · technically feasible cases only · BESS size${model?.layout === "v2" ? ", PCS power, target CF per plant" : ""}${selection.rtePct !== null ? " and round-trip efficiency" : ""} come from the run.`
+            : "Pick technically feasible cases on Run results to compare them here."
+        }
+        bodyClassName={selection?.cases.length ? "p-0" : "p-5"}
+        aside={
+          selection && (
+            <Button
+              size="sm"
+              onClick={() => {
+                clearSelection();
+                setSelection(null);
+                setActiveCase(null);
+              }}
+            >
+              <X size={14} aria-hidden />
+              Clear
+            </Button>
+          )
+        }
+      >
+        {selection?.cases.length && model && caseResults ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-label-13 tabular-nums">
+              <thead className="bg-background-200 text-gray-900">
+                <tr>
+                  <th rowSpan={2} className={`${th} text-left`}>Case</th>
+                  <th rowSpan={2} className={`${th} text-right`}>BESS</th>
+                  {model.scenarios.map((s) => (
+                    <th key={s.sheet} colSpan={results.length + 1} className={`${th} border-l border-gray-alpha-400 text-center text-gray-1000`}>
+                      {englishLabel(s.name)}
+                      <span className="block text-label-12 font-normal text-gray-900">{englishLabel(s.site)}</span>
+                    </th>
+                  ))}
+                  <th rowSpan={2} className={`${th} text-right`}>Detail</th>
+                </tr>
+                <tr>
+                  {model.scenarios.map((s) => (
+                    <Fragment key={s.sheet}>
+                      <th className={`${th} border-l border-gray-alpha-400 text-left`}>Status</th>
+                      {results.map((r) => (
+                        <th key={r.label} className={`${th} text-right`}>
+                          {r.label}
+                          {r.unit && <span className="ml-1 font-normal text-gray-700">{r.unit}</span>}
+                        </th>
+                      ))}
+                    </Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {selection.cases.map((c, i) => (
+                  <tr key={c.name} className={`border-t border-gray-alpha-400 ${activeCase === i ? "bg-blue-100/60" : ""}`}>
+                    <td className={`${td} font-medium`}>{c.name}</td>
+                    <td className={`${td} text-right`}>
+                      {fmt(c.energyMwh)} MWh
+                      {c.powerMw !== null && <span className="block text-label-12 text-gray-900">{fmt(c.powerMw)} MW</span>}
+                    </td>
+                    {model.scenarios.map((s, k) => {
+                      const vals = caseResults[i][k];
+                      const npv = num(vals[0]);
+                      const status = !Number.isFinite(npv) ? "—" : Math.abs(npv) < 0.5 ? "Break-even" : npv > 0 ? "Feasible" : "Not feasible";
+                      const tone = status === "Feasible" ? "bg-green-100 text-green-900" : status === "Not feasible" ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900";
+                      return (
+                        <Fragment key={s.sheet}>
+                          <td className={`${td} border-l border-gray-alpha-400`}>
+                            <span className={`rounded-full px-2 py-0.5 text-label-12 font-medium ${tone}`}>{status}</span>
+                          </td>
+                          {results.map((r, j) => (
+                            <td key={r.label} className={`${td} text-right`}>
+                              {r.show(vals[j])}
+                            </td>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                    <td className={`${td} text-right`}>
+                      <Button size="sm" variant={activeCase === i ? "accent" : undefined} onClick={() => setActiveCase(activeCase === i ? null : i)}>
+                        {activeCase === i ? "Shown below" : "Show below"}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : !selection ? (
+          <Link href="/" className="inline-flex h-8 items-center rounded-sm bg-background-100 px-3 text-button-14 shadow-border hover:bg-gray-100">
+            Go to Run results
+          </Link>
+        ) : (
+          <p className="text-copy-13 text-gray-900">Reading the workbook…</p>
+        )}
+      </Card>
 
       {/* 1 Results (with the workbook they come from) */}
       <Card
@@ -231,7 +368,7 @@ export default function FeasibilityPage() {
                         <span aria-hidden className="size-2.5 rounded-full" style={{ background: SCENARIO_COLORS[i] }} />
                         {englishLabel(s.name)}
                       </span>
-                      <span className="block font-normal">{s.site}</span>
+                      <span className="block font-normal">{englishLabel(s.site)}</span>
                     </th>
                   ))}
                 </tr>
@@ -346,7 +483,7 @@ export default function FeasibilityPage() {
             </div>
             <div className="grid lg:grid-cols-[230px_minmax(0,1fr)]">
               <aside className="border-b border-gray-alpha-400 p-3 lg:border-r lg:border-b-0">
-                <div className="flex flex-col gap-4 lg:sticky lg:top-4">
+                <div data-sticky="16" className="flex flex-col gap-4 lg:sticky lg:top-4">
                   <nav aria-label="Input sections" className="flex flex-wrap gap-1 lg:flex-col">
                     {sections.map((s) => {
                       const n = changedIn(s.no);
@@ -477,7 +614,9 @@ export default function FeasibilityPage() {
                   <tbody>
                     {table.table
                       .filter((r) => allRows || KEY_ROWS.has(r.label.toUpperCase()))
-                      .map((r) => {
+                      .map((r, _i, shown) => {
+                        // A label repeated per plant gets the plant's name.
+                        const repeated = r.context && shown.filter((x) => x.label === r.label).length > 1;
                         const heading = r.values.every((v) => v === null || v === "");
                         const unit = englishUnit(r.unit);
                         return (
@@ -486,7 +625,9 @@ export default function FeasibilityPage() {
                               className={`sticky left-0 z-10 max-w-80 truncate px-4 py-1.5 ${heading ? "bg-background-200 font-medium" : "bg-background-100"}`}
                               title={`${r.label} (row ${r.row})`}
                             >
-                              {englishLabel(r.label)} {unit && !heading && <span className="text-gray-900">({unit})</span>}
+                              {englishLabel(r.label)}
+                              {repeated && <span className="text-gray-900"> · {englishLabel(r.context)}</span>}{" "}
+                              {unit && !heading && <span className="text-gray-900">({unit})</span>}
                             </td>
                             {r.values.map((v, i) => (
                               <td key={i} className={`px-3 py-1.5 text-right whitespace-nowrap ${typeof v === "number" && v < 0 ? "text-red-900" : ""}`}>
@@ -545,7 +686,7 @@ function TariffSolver({
         if (!t) continue;
         const was = input(t.addr);
         const x = tariffForIrr(model, s, t.addr, goal / 100);
-        const name = `${englishLabel(s.name)} (${s.site})`;
+        const name = `${englishLabel(s.name)} (${englishLabel(s.site)})`;
         if (x === null)
           out.push({ ok: false, text: `${name}: no ${short(t.label).toLowerCase()} tariff reaches IRR ${fmt(goal)} % — is this service switched on?` });
         else {
@@ -582,7 +723,7 @@ function TariffSolver({
               <Segmented
                 ariaLabel="Scenario"
                 value={which}
-                options={[{ value: "all", label: "All" }, ...scenarios.map((s, i) => ({ value: String(i), label: englishLabel(s.name), title: s.site }))]}
+                options={[{ value: "all", label: "All" }, ...scenarios.map((s, i) => ({ value: String(i), label: englishLabel(s.name), title: englishLabel(s.site) }))]}
                 onChange={setWhich}
               />
             </Field>
@@ -675,7 +816,7 @@ function InputTable({
           {blocks.map((b, i) =>
             b.kind === "heading" ? (
               <tr key={i} className="border-t border-gray-alpha-400 bg-background-200/60 first:border-t-0">
-                <td colSpan={single ? 2 : 1} className="px-3 py-1.5 text-label-12 font-medium tracking-wide text-gray-900 uppercase">
+                <td colSpan={single ? 2 : 1} className="px-3 py-1.5 text-label-12 font-medium text-gray-900">
                   {englishLabel(b.label)}
                 </td>
                 {/* Plant names again on each heading, as the table header scrolls away. */}
@@ -731,7 +872,7 @@ function InputCell({
   onReset: () => void;
 }) {
   const label = englishLabel(field.label);
-  const ref = `${INPUT_SHEET}!${field.addr}`;
+  const ref = field.addr.includes("!") ? field.addr : `${INPUT_SHEET}!${field.addr}`;
   if (field.calculated) {
     const check = typeof value === "string" && field.unit.trim() === "-";
     // Same box geometry as an input (and the reset slot beside it) so values line up.
@@ -774,7 +915,7 @@ function InputCell({
       <Segmented
         ariaLabel={label}
         value={typeof value === "string" ? value.toUpperCase() : ""}
-        options={field.options.map((o) => ({ value: o, label: o === "GRID" ? "Grid" : o }))}
+        options={field.options.map((o) => ({ value: o, label: englishLabel(o) }))}
         onChange={onChange}
       />
     );
@@ -796,6 +937,22 @@ function InputCell({
 }
 
 // Same value, allowing for percent round-trips (6.5 / 100 vs 0.065).
+// Workbook state for a view: the viewer's inputs, then the run case's BESS values on top.
+// Workbook state for a view: the viewer's inputs, then the run case's values on top, then
+// (16 Nov layout) the cap on the extra plant energy credited to the BESS.
+function applyState(
+  model: FeasibilityModel,
+  overrides: Overrides,
+  selection: FeasibilitySelection | null,
+  caseIndex: number | null,
+): { applied: string[]; cf: CfCap | null } {
+  for (const [addr, v] of Object.entries(overrides)) setWorkbookInput(model, addr, v);
+  const c = caseIndex !== null ? selection?.cases[caseIndex] : null;
+  const applied = c && selection ? applyRunCase(model, c, selection.rtePct) : [];
+  const cf = applyCfCap(model, c?.chargeMwhPerYear ?? null);
+  return { applied, cf };
+}
+
 function sameValue(a: Scalar, b: Scalar) {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a));
   return a === b;

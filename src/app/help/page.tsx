@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { EDITION } from "@/lib/edition";
 import { MANUAL } from "./manual";
+import { CloseHelpButton, HelpTabs } from "./help-tabs";
+import { scrollToElement } from "@/lib/smooth-scroll";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
@@ -23,7 +24,6 @@ const NUMBERED = (() => {
 const ANCHORS = NUMBERED.flatMap((p) => p.chapters.flatMap((c) => [c.id, ...c.topics.map((t) => t.anchor)]));
 
 export default function HelpPage() {
-  const router = useRouter();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<string>(ANCHORS[0]);
 
@@ -47,7 +47,7 @@ export default function HelpPage() {
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));
     if (!id) return;
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => scrollToElement(document.getElementById(id), 192, false));
   }, []);
 
   // Highlight the section being read: the last heading above the upper part of the window.
@@ -66,7 +66,7 @@ export default function HelpPage() {
   }, []);
 
   const go = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToElement(document.getElementById(id), 192);
     history.replaceState(null, "", `#${id}`);
   };
   const activeChapter = active.split("--")[0];
@@ -80,6 +80,9 @@ export default function HelpPage() {
           <p className="mt-1.5 max-w-xl text-copy-14 text-gray-900">
             How to use every page of {EDITION === "desktop" ? "BESS IP Desktop" : "the BESS dashboard"}, step by step.
           </p>
+          <div className="mt-4">
+            <HelpTabs />
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <label className="relative block w-64 max-w-full">
@@ -93,20 +96,13 @@ export default function HelpPage() {
               className="h-9 w-full rounded-sm bg-background-100 pr-3 pl-8 text-label-14 shadow-border outline-none focus-visible:shadow-focus"
             />
           </label>
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-sm bg-background-100 px-3 text-button-14 shadow-border hover:bg-gray-100"
-          >
-            <ArrowLeft size={15} aria-hidden />
-            Back
-          </button>
+          <CloseHelpButton />
         </div>
       </header>
 
       <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
         {/* Contents */}
-        <nav aria-label="Manual contents" className="lg:sticky lg:top-44 lg:max-h-[calc(100vh-12rem)] lg:self-start lg:overflow-y-auto">
+        <nav aria-label="Manual contents" data-sticky="176" className="lg:sticky lg:top-44 lg:max-h-[calc(100vh-12rem)] lg:self-start lg:overflow-y-auto">
           <p className="px-2 text-label-12 font-medium text-gray-900 uppercase">Contents</p>
           {toc.length === 0 && <p className="mt-3 px-2 text-label-13 text-gray-900">No matching sections.</p>}
           <div className="mt-2 flex flex-col gap-4">

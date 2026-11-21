@@ -18,7 +18,6 @@ function status(missing: string[]): StepStatus {
 function loadData(f: Form): StepStatus {
   const l = f.load;
   const missing: string[] = [];
-  if (!f.optimization_mode) missing.push("Simulation method");
   if (!l.source || (l.source === "project" ? empty(l.project_path) : empty(l.upload_id))) missing.push("Load file");
   if (!l.profile_mode) missing.push("Profile type");
   if (empty(l.timestamp_column)) missing.push("Time column");
@@ -62,7 +61,7 @@ function generators(f: Form): StepStatus {
     const gaps: string[] = [];
     if (!g.initial_status) gaps.push("initial status");
     if (!(typeof g.p_max_mw === "number" && g.p_max_mw > 0)) gaps.push("Pmax > 0");
-    if (!inRange(g.p_min_mw, 0, typeof g.p_max_mw === "number" ? g.p_max_mw : Infinity)) gaps.push("TML 0–DMN MW");
+    if (!inRange(g.p_min_mw, 0, typeof g.p_max_mw === "number" ? g.p_max_mw : Infinity)) gaps.push("Pmin 0–Pmax MW");
     for (const [v, label] of [
       [g.ramp_up_mw_per_min, "ramp up ≥ 0"],
       [g.ramp_down_mw_per_min, "ramp down ≥ 0"],
@@ -99,7 +98,6 @@ function solar(f: Form): StepStatus {
 
 function bess(f: Form): StepStatus {
   const b = f.bess;
-  const p = f.pair;
   const missing: string[] = [];
   if (b.enabled) {
     const fields: [unknown, string][] = [
@@ -121,20 +119,30 @@ function bess(f: Form): StepStatus {
     if (!(typeof b.discount_rate_pct === "number" && b.discount_rate_pct >= 0 && b.discount_rate_pct < 100)) missing.push("Discount rate 0–100 %");
     if (!(typeof b.lifetime_years === "number" && b.lifetime_years > 0)) missing.push("Economic lifetime > 0");
   }
+  if (!b.enabled) return { state: "off", missing: [] };
+  return status(missing);
+}
+
+// Paired-plant rules and exact capacity factors (shown on Sensitivity & Scenario).
+// "active" is true when any of them is switched on.
+function pairRules(f: Form): { active: boolean; missing: string[] } {
+  const b = f.bess;
+  const p = f.pair;
+  const missing: string[] = [];
   const dedicated = operationMode(f) === "dedicated";
   const tml = dedicated && p.tml_enabled;
   const ramp = dedicated && p.ramp_enabled;
   const active = activeGeneratorIds(f);
   // model.py: joint PLTU + BESS rules raise an error when BESS is not in the run.
-  if (!b.enabled && (tml || ramp)) missing.push("Joint TML/ramp rules need BESS included in the run");
+  if (!b.enabled && (tml || ramp)) missing.push("Delivered Pmin / Hybrid ramp rate need BESS included in the run");
   // Dedicated BESS needs its charging-source PLTU even with the optional rules off.
   if (((b.enabled && dedicated) || tml || ramp) && !active.includes(p.generator_id)) missing.push("Paired thermal plant");
   if (tml) {
     const pMax = f.generators.find((g) => g.id.trim() === p.generator_id)?.p_max_mw;
     const mw = pairTmlMw(f);
-    if (!(typeof mw === "number" && mw >= 0 && (typeof pMax !== "number" || mw <= pMax))) missing.push("Combined TML 0–Pmax MW");
+    if (!(typeof mw === "number" && mw >= 0 && (typeof pMax !== "number" || mw <= pMax))) missing.push("Delivered Pmin 0–Pmax MW");
   }
-  if (ramp && !(typeof p.ramp_mw_per_min === "number" && p.ramp_mw_per_min >= 0)) missing.push("Combined ramp ≥ 0");
+  if (ramp && !(typeof p.ramp_mw_per_min === "number" && p.ramp_mw_per_min >= 0)) missing.push("Hybrid ramp rate ≥ 0");
   // Exact CF targets: the engine needs an active unit, 0–100 %, and a full-horizon run.
   const cf = f.capacity_factor;
   const fixed = (cf?.fixed ?? []).filter((r) => r.enabled && active.includes(r.generator_id));
@@ -144,17 +152,15 @@ function bess(f: Form): StepStatus {
     if (!active.includes(cf?.target_generator_id ?? "")) missing.push("Target CF unit");
     if (!inRange(cf?.target_pct, 0, 100)) missing.push("Target CF 0–100 %");
   }
-  if ((fixed.length || target) && f.optimization_mode === "rolling_horizon_fixed_bess")
-    missing.push("Exact CF targets need a full-horizon run");
-  if (!b.enabled && !tml && !ramp && !fixed.length) return { state: "off", missing: [] };
-  return status(missing);
+  return { active: tml || ramp || fixed.length > 0 || target, missing };
 }
 
 function sensitivity(f: Form): StepStatus {
   const s = f.sensitivity;
-  if (!s.enabled) return { state: "off", missing: [] };
+  const rules = pairRules(f);
+  if (!s.enabled) return rules.active || rules.missing.length ? status(rules.missing) : { state: "off", missing: [] };
   const names = s.scenarios.map((n) => n.trim());
-  const missing: string[] = [];
+  const missing: string[] = [...rules.missing];
   if (!names.length) missing.push("At least one scenario");
   if (names.some((n) => !n)) missing.push("Scenario names");
   if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) missing.push("Unique scenario names");
@@ -173,22 +179,9 @@ function solver(f: Form): StepStatus {
   const s = f.solver;
   const missing: string[] = [];
   if (!s.solver) missing.push("Solver");
-  if (!(typeof s.load_shedding_penalty_per_mwh === "number" && s.load_shedding_penalty_per_mwh >= 0)) missing.push("Unserved-load penalty ≥ 0");
+  if (!(typeof s.load_shedding_penalty_per_mwh === "number" && s.load_shedding_penalty_per_mwh >= 0)) missing.push("Unserved-load penalty ≥ 0 (on Sensitivity & Scenario)");
   if (!(typeof s.time_limit_seconds === "number" && s.time_limit_seconds >= 0)) missing.push("Time limit ≥ 0");
   if (!inRange(s.mip_gap, 0, 1)) missing.push("Relative MIP gap 0–100 %");
-  // Solver/mode combinations the engine rejects. Quadratic costs are linearized into a
-  // MILP, so every solver handles them; only the no-BESS warm start needs Gurobi.
-  if (f.optimization_mode === "full_horizon_no_bess_mip_start") {
-    if (s.solver && s.solver !== "gurobi") missing.push("Warm start mode needs Gurobi");
-    if (!f.bess.enabled) missing.push("Warm start mode needs BESS enabled");
-  }
-  if (f.optimization_mode === "rolling_horizon_fixed_bess" && f.bess.enabled) {
-    const max = f.bess.p_nom_max_mw;
-    if (!(typeof s.fixed_bess_power_mw === "number" && s.fixed_bess_power_mw >= 0)) missing.push("Fixed BESS power");
-    else if (typeof max === "number" && s.fixed_bess_power_mw > max) missing.push("Fixed BESS power ≤ BESS maximum power");
-    if (!inRange(s.rolling_horizon_windows, 2, 100)) missing.push("Number of windows 2–100");
-    if (!(typeof s.rolling_horizon_overlap_hours === "number" && s.rolling_horizon_overlap_hours >= 0)) missing.push("Look-ahead overlap ≥ 0");
-  }
   return status(missing);
 }
 

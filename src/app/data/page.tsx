@@ -7,31 +7,11 @@ import { PfChart, SERIES } from "@/components/pf-chart";
 import { Card, Field, Notice, NumInput, PageHeader, Segmented, Select, SettingRow, TextInput } from "@/components/ui";
 import { api, errorText, type LoadSeries } from "@/lib/api";
 import {
-  OPTIMIZATION_MODES,
-  annualizationFactor,
-  autoAnnualizationFactor,
-  fmt,
   isDailyProfile,
   type Form,
-  type OptimizationMode,
 } from "@/lib/model";
 import { useTemplates } from "@/lib/templates";
 import { useLoadFile } from "@/lib/use-load-file";
-
-const MODE_TEXT: Record<OptimizationMode, { title: string; help: string }> = {
-  full_horizon_bess_sizing: {
-    title: "Optimize BESS capacity",
-    help: "Single solve across the entire period; optimizer determines BESS power & capacity.",
-  },
-  rolling_horizon_fixed_bess: {
-    title: "Fixed BESS capacity",
-    help: "Dispatch per time window (rolling horizon) with fixed BESS capacity you specify.",
-  },
-  full_horizon_no_bess_mip_start: {
-    title: "Warm start without BESS",
-    help: "Solve without BESS first as an initial point, then optimize BESS capacity.",
-  },
-};
 
 const DELIMITER_NAMES: Record<string, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "\t": "Tab" };
 
@@ -129,54 +109,17 @@ export default function DataPage() {
       update((f) => ({ ...f, load: { ...f.load, interval_minutes: detectedInterval } }));
     }
   }, [fileInfo, detectedInterval, form.load.interval_minutes, update]);
-  const annual = annualizationFactor(form);
-  const autoAnnual = autoAnnualizationFactor(form);
-  const manualAnnual = typeof form.annualization_factor === "number" && form.annualization_factor > 0;
 
   return (
     <>
       <PageHeader
-        crumb="Load data"
-        title="Load data & period"
-        description="Choose the simulation method, the load file and the period to model."
+        crumb="Load Profile"
+        title="Load Profile"
+        description="Choose the load file and the period to model."
       />
       {templateError && <Notice tone="error">{templateError}</Notice>}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Simulation method" description="Determines whether BESS capacity is optimized or fixed.">
-          <div role="radiogroup" aria-label="Optimization mode" className="flex flex-col gap-2">
-            {OPTIMIZATION_MODES.map((m) => {
-              const active = form.optimization_mode === m.value;
-              return (
-                <button
-                  key={m.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  title={`optimization_mode = ${m.value}`}
-                  onClick={() => update((f) => ({ ...f, optimization_mode: m.value }))}
-                  className={`flex cursor-pointer items-start gap-3 rounded-md px-4 py-3 text-left transition-colors duration-150 ${
-                    active ? "bg-blue-100 shadow-[0_0_0_1px_var(--color-blue-700)]" : "shadow-border hover:bg-background-200"
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ${
-                      active ? "bg-blue-700" : "bg-background-100 shadow-[inset_0_0_0_1px_var(--color-gray-500)]"
-                    }`}
-                  >
-                    {active && <span className="size-1.5 rounded-full bg-background-100" />}
-                  </span>
-                  <span>
-                    <span className="block text-label-14 font-medium">{MODE_TEXT[m.value].title}</span>
-                    <span className="mt-0.5 block text-label-12 text-gray-900">{MODE_TEXT[m.value].help}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-
+      <div className="flex flex-col gap-6">
         <Card title="Load data source" description="CSV file with the load time series.">
           <div className="flex flex-col gap-5">
             <SettingRow label="File source" param="load.source">
@@ -217,9 +160,9 @@ export default function DataPage() {
               param="load.profile_mode"
               help={
                 binned
-                  ? "At each clock time, the midpoint of the most frequent load bin across all days: one representative day."
+                  ? "One typical day: the most frequent load at each hour (mode)."
                   : statistical
-                    ? "Same percentile for each clock time across all days: one representative day."
+                    ? "One typical day: loads at each hour sorted low to high, then the chosen percentile (P50 = median)."
                     : l.profile_mode === "chronological"
                       ? "Time-series as-is matching the simulation period."
                       : undefined
@@ -230,8 +173,8 @@ export default function DataPage() {
                 value={l.profile_mode}
                 options={[
                   { value: "chronological", label: "Chronological" },
-                  { value: "daily_percentile", label: "Daily percentile" },
-                  { value: "daily_binned_mode", label: "Binned daily" },
+                  { value: "daily_percentile", label: "Ordered Base" },
+                  { value: "daily_binned_mode", label: "Occurrence Base" },
                 ]}
                 onChange={(v) =>
                   setLoad(v === "daily_binned_mode" && l.profile_bins == null ? { profile_mode: v, profile_bins: 10 } : { profile_mode: v })
@@ -289,7 +232,7 @@ export default function DataPage() {
           </div>
         </Card>
 
-        <Card title="Simulation period" description="Time range and annualization factor.">
+        <Card title="Simulation period" description="Time range to model.">
           <div className="flex flex-col gap-5">
             {statistical ? (
               <p className="text-copy-13 text-gray-900">Daily profiles always model exactly 24 hours.</p>
@@ -297,10 +240,11 @@ export default function DataPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Start" param="load.start" help="Empty = first row of file">
                   <input
-                    type="datetime-local"
+                    type="date"
                     className="h-8 w-full rounded-sm bg-background-100 px-2.5 text-label-13 shadow-border outline-none focus-visible:shadow-focus"
-                    value={l.start ? l.start.replace(" ", "T").slice(0, 16) : ""}
-                    onChange={(e) => setLoad({ start: e.target.value ? e.target.value.replace("T", " ") + ":00" : "" })}
+                    value={l.start ? l.start.slice(0, 10) : ""}
+                    // Date only: the period always starts at 00:00 of the chosen day.
+                    onChange={(e) => setLoad({ start: e.target.value ? `${e.target.value} 00:00:00` : "" })}
                   />
                 </Field>
                 <Field label="Duration" param="load.duration_hours" unit="hours" help="Empty = entire file length">
@@ -308,40 +252,6 @@ export default function DataPage() {
                 </Field>
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-background-200 px-4 py-3 shadow-border">
-              <div className="min-w-0">
-                <p className="text-label-13 font-medium" title="annualization_factor">
-                  Annualization factor {manualAnnual ? "· manual" : "· automatic"}
-                </p>
-                <p className="text-label-12 text-gray-900">
-                  {manualAnnual ? (
-                    <>
-                      Automatic would be {autoAnnual === null ? "—" : `${fmt(autoAnnual)}×`}.{" "}
-                      <button
-                        type="button"
-                        className="cursor-pointer font-medium text-blue-900 hover:underline"
-                        onClick={() => update((f) => ({ ...f, annualization_factor: null }))}
-                      >
-                        Use automatic
-                      </button>
-                    </>
-                  ) : (
-                    "365 × 24 ÷ duration (hours). Type a value to override."
-                  )}
-                </p>
-              </div>
-              <div className="w-28">
-                <Field unit="×">
-                  <NumInput
-                    ariaLabel="Annualization factor"
-                    value={manualAnnual ? (form.annualization_factor ?? null) : null}
-                    placeholder={annual === null ? "—" : fmt(annual)}
-                    min={0}
-                    onChange={(v) => update((f) => ({ ...f, annualization_factor: v }))}
-                  />
-                </Field>
-              </div>
-            </div>
           </div>
         </Card>
       </div>

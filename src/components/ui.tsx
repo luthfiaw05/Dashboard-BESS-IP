@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Play, Square } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { CardToggle, CollapseAllButton, useCardOpen } from "@/components/collapse";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DefaultsMenu } from "@/components/defaults-menu";
-import { HelpButton } from "@/components/help-button";
+import { SimulationControl } from "@/components/simulation-control";
 import type { Num } from "@/lib/model";
 
 export function PageHeader({ crumb, title, description }: { crumb: string; title: string; description: string }) {
@@ -22,8 +22,7 @@ export function PageHeader({ crumb, title, description }: { crumb: string; title
         <p className="mt-1.5 max-w-xl text-copy-14 text-gray-900">{description}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <HelpButton />
-        <DefaultsMenu />
+        <CollapseAllButton />
         <ModelButton />
       </div>
     </header>
@@ -33,7 +32,12 @@ export function PageHeader({ crumb, title, description }: { crumb: string; title
 // The model runs from one place only, like the original single "Run Simulation" button.
 function ModelButton() {
   const pathname = usePathname();
-  return pathname.startsWith("/solver") ? <RunButton /> : null;
+  return pathname.startsWith("/solver") ? (
+    <>
+      <SimulationControl />
+      <RunButton />
+    </>
+  ) : null;
 }
 
 // Run model; while a run is queued or running the same button stops it (after a confirmation).
@@ -192,19 +196,49 @@ export function Card({
   className?: string;
   bodyClassName?: string;
 }) {
+  const [open, toggle] = useCardOpen();
   return (
     <section className={`flex flex-col overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100 ${className}`}>
       {title && (
         <HeadingRow
-          className="border-b border-gray-alpha-400 px-5 py-4"
+          className={`px-5 py-4 ${open ? "border-b border-gray-alpha-400" : ""}`}
           heading={<h3 className="text-heading-16">{title}</h3>}
           description={description}
           source={source}
-          aside={aside}
+          aside={
+            <>
+              {open && aside}
+              <CardToggle open={open} onToggle={toggle} />
+            </>
+          }
         />
       )}
-      <div className={`flex-1 ${bodyClassName}`}>{children}</div>
+      {/* Collapsed content stays mounted so inputs and charts keep their state; it is inert
+          (no focus, no clicks) while closed. */}
+      <div className="collapse-body flex-1" data-open={!title || open} inert={!!title && !open}>
+        <div>
+          <div className={bodyClassName}>{children}</div>
+        </div>
+      </div>
     </section>
+  );
+}
+
+// A line that appears and disappears (a hint under a field): its height opens and closes
+// smoothly instead of pushing the content below in one jump, and the last text stays
+// visible while it closes. Text changes while open swap in place.
+export function Reveal({ text, className = "" }: { text?: React.ReactNode; className?: string }) {
+  const [kept, setKept] = useState<React.ReactNode>(text);
+  const show = text !== undefined && text !== null && text !== false && text !== "";
+  // Remember the last shown text (strings only: JSX is new every render).
+  if (show && typeof text === "string" && text !== kept) setKept(text);
+  const content = show ? text : kept;
+  return (
+    <span className="collapse-body" data-open={show} aria-hidden={!show}>
+      <span>
+        <span className={`block ${className}`}>{content}</span>
+      </span>
+    </span>
   );
 }
 
@@ -212,20 +246,27 @@ export function Card({
 export function Field({
   label,
   param,
+  hint,
   unit,
   help,
   children,
 }: {
-  label?: string;
+  label?: React.ReactNode;
   param?: string;
+  /** Hover text explaining the field; the parameter name is appended. */
+  hint?: string;
   unit?: string;
   help?: string;
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1.5">
+    <label className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 flex-col gap-1.5">
       {label && (
-        <span className="text-label-13 text-gray-1000" title={param}>
+        <span
+          className={`text-label-13 text-gray-1000 ${hint ? "cursor-help underline decoration-gray-500 decoration-dotted underline-offset-2" : ""}`}
+          title={hint ? (param ? `${hint} (${param})` : hint) : param}
+        >
           {label}
         </span>
       )}
@@ -239,7 +280,8 @@ export function Field({
       ) : (
         children
       )}
-      {help && <span className="text-label-12 text-gray-900">{help}</span>}
+      </span>
+      <Reveal text={help} className="pt-1.5 text-label-12 text-gray-900" />
     </label>
   );
 }
@@ -361,14 +403,44 @@ export function Segmented<T extends string>({
   disabled?: boolean;
   full?: boolean;
 }) {
+  // One white indicator slides to the chosen option (measured from the button itself, so it
+  // follows any label width and container resize). No slide on first paint.
+  const group = useRef<HTMLDivElement>(null);
+  const [thumb, setThumb] = useState<{ x: number; w: number; ready: boolean } | null>(null);
+  // The click moves the indicator at once; the (possibly heavy) form update follows as a
+  // non-urgent transition, so a slow page never delays the feedback.
+  const [pending, setPending] = useState<{ index: number; from: T | "" } | null>(null);
+  const committed = options.findIndex((o) => o.value === value);
+  const index = pending && pending.from === value ? pending.index : committed;
+  useLayoutEffect(() => {
+    const root = group.current;
+    if (!root) return;
+    const measure = () => {
+      const el = index >= 0 ? (root.children[index + 1] as HTMLElement | undefined) : undefined;
+      setThumb((prev) => (el ? { x: el.offsetLeft, w: el.offsetWidth, ready: prev !== null } : null));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [index, options.length]);
+
   return (
     <div
+      ref={group}
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`${full ? "flex w-full" : "inline-flex"} h-8 shrink-0 rounded-sm bg-gray-100 p-0.5 ${disabled ? "opacity-50" : ""}`}
+      className={`${full ? "flex w-full" : "inline-flex"} relative h-8 shrink-0 rounded-sm bg-gray-100 p-0.5 ${disabled ? "opacity-50" : ""}`}
     >
-      {options.map((o) => {
-        const active = o.value === value;
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[5px] bg-blue-700 shadow-[0_1px_3px_rgb(0_160_174/0.35)] ${
+          thumb?.ready ? "transition-[transform,width] duration-200 ease-[cubic-bezier(0.2,0,0,1)]" : ""
+        } ${thumb ? "opacity-100" : "opacity-0"}`}
+        style={thumb ? { width: thumb.w, transform: `translateX(${thumb.x}px)` } : undefined}
+      />
+      {options.map((o, i) => {
+        const active = i === index;
         return (
           <button
             key={o.value}
@@ -377,9 +449,13 @@ export function Segmented<T extends string>({
             aria-checked={active}
             title={o.title}
             disabled={disabled}
-            onClick={() => onChange(o.value)}
-            className={`flex-1 cursor-pointer rounded-[5px] px-3 text-label-13 whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed ${
-              active ? "bg-background-100 font-medium text-gray-1000 shadow-border" : "text-gray-900 hover:text-gray-1000"
+            onClick={() => {
+              if (o.value === value) return;
+              setPending({ index: i, from: value });
+              startTransition(() => onChange(o.value));
+            }}
+            className={`relative flex-1 cursor-pointer rounded-[5px] px-3 text-label-13 whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed ${
+              active ? "font-medium text-background-100" : "text-gray-900 hover:text-gray-1000"
             }`}
           >
             {o.label}
@@ -408,7 +484,7 @@ export function SettingRow({
         <p className="text-label-14 font-medium" title={param}>
           {label}
         </p>
-        {help && <p className="mt-0.5 text-label-12 text-gray-900">{help}</p>}
+        <Reveal text={help} className="pt-0.5 text-label-12 text-gray-900" />
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
@@ -446,10 +522,10 @@ export function Switch({
       {text && <span className="text-label-13 text-gray-1000">{text}</span>}
       <span
         aria-hidden
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 ${checked ? "bg-blue-700" : "bg-gray-500"}`}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-blue-700" : "bg-gray-500"}`}
       >
         <span
-          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-background-100 shadow-sm transition-transform duration-150 ${
+          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-background-100 shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
             checked ? "translate-x-4" : ""
           }`}
         />
@@ -463,6 +539,8 @@ export function ToggleRow({
   checked,
   onChange,
   label,
+  heading,
+  description,
   param,
   help,
   disabled,
@@ -471,6 +549,10 @@ export function ToggleRow({
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
+  /** Shown instead of label (label stays the accessible name), e.g. with subscripts. */
+  heading?: React.ReactNode;
+  /** One line under the heading saying what the rule does. */
+  description?: string;
   param?: string;
   help?: React.ReactNode;
   disabled?: boolean;
@@ -479,8 +561,9 @@ export function ToggleRow({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 [&+&]:border-t [&+&]:border-gray-alpha-400">
       <div className={`min-w-0 flex-1 ${disabled ? "opacity-60" : ""}`} title={param}>
-        <p className="text-label-14 font-medium">{label}</p>
-        {help && <p className="mt-0.5 text-label-12 text-gray-900">{help}</p>}
+        <p className="text-label-14 font-medium">{heading ?? label}</p>
+        {description && <p className="mt-0.5 text-label-13 text-gray-1000">{description}</p>}
+        <Reveal text={help} className="pt-0.5 text-label-12 text-gray-900" />
       </div>
       {children && <div className="w-44 shrink-0">{children}</div>}
       <Switch checked={checked} onChange={onChange} label={label} param={param} disabled={disabled} />

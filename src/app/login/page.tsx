@@ -1,11 +1,70 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, LogIn } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+const isLocalHost = () => LOCAL_HOSTS.includes(window.location.hostname);
 
 export default function LoginPage() {
+  // null during server render; decided on the client.
+  const local = useSyncExternalStore(() => () => {}, isLocalHost, () => null);
+  if (local === null) return <LoadingScreen />;
+  return local ? <LocalSignIn /> : <CredentialsForm />;
+}
+
+// On this computer: no credentials, just a loading screen while the session is set.
+function LocalSignIn() {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const start = Date.now();
+    fetch("/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ local: true }) })
+      .then(async (res) => {
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? "Could not open the dashboard.");
+        await new Promise((r) => setTimeout(r, Math.max(0, 1200 - (Date.now() - start))));
+        if (!cancelled) {
+          router.replace("/");
+          router.refresh();
+        }
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+  return <LoadingScreen error={error} />;
+}
+
+function LoadingScreen({ error }: { error?: string | null }) {
+  return (
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-8 bg-white px-6">
+      <div className="flex items-center gap-4">
+        <Image src="/LOGO/Logo%20PLN%20Indonesia%20Power.svg" alt="PLN Indonesia Power" width={194} height={48} priority className="h-12 w-auto object-contain" />
+        <Image src="/LOGO/UP2MUI%20DTE.svg" alt="UP2M DTE FT UI" width={36} height={48} priority className="h-12 w-auto object-contain" />
+      </div>
+      <p className="text-center text-[20px] leading-7 font-semibold tracking-tight text-gray-1000">
+        BESS Optimization for the Flexibility of Coal PP
+      </p>
+      {error ? (
+        <div role="alert" className="flex items-center gap-2 rounded-md bg-red-100 px-3 py-2 text-copy-13 text-red-1000 shadow-[0_0_0_1px_var(--color-red-400)]">
+          <AlertCircle size={15} className="shrink-0" aria-hidden />
+          <span>{error}</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-copy-14 text-gray-700" role="status">
+          <Loader2 size={18} className="animate-spin text-blue-700" aria-hidden />
+          Loading dashboard…
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CredentialsForm() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

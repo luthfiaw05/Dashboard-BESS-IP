@@ -15,10 +15,11 @@ const SETTINGS_FILE = "simulation_settings.json";
 
 // Settings menu in every page header: project defaults, clear, export/import the
 // form as simulation_settings.json, and restore the inputs of a past run.
-export function DefaultsMenu() {
+export function DefaultsMenu({ labelClassName = "" }: { labelClassName?: string }) {
   const { form, update, replace, reset } = useAppState();
   const { data: templates, error } = useTemplates();
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number } | null>(null);
   const [view, setView] = useState<"menu" | "restore">("menu");
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -125,14 +126,19 @@ export function DefaultsMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Settings"
-        onClick={() => {
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          // Sidebar (bottom of screen): open beside the button, upward. Mobile header: open below it.
+          const left = Math.max(8, Math.min(r.right + 8, window.innerWidth - 328));
+          setPos(r.top > window.innerHeight / 2 ? { left, bottom: Math.max(8, window.innerHeight - r.bottom) } : { left, top: r.bottom + 8 });
           setOpen((v) => !v);
           setView("menu");
           setNotice(null);
         }}
-        className="grid size-9 cursor-pointer place-items-center rounded-sm bg-background-100 text-gray-900 shadow-border transition-colors duration-150 hover:bg-gray-100 hover:text-gray-1000"
+        className="flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-sm px-3 text-label-14 whitespace-nowrap text-gray-900 transition-colors duration-150 hover:bg-gray-alpha-100 hover:text-gray-1000"
       >
-        <Settings size={16} aria-hidden />
+        <Settings size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+        <span className={labelClassName}>Settings</span>
       </button>
       <input
         ref={fileInput}
@@ -147,7 +153,7 @@ export function DefaultsMenu() {
         }}
       />
       {open && (
-        <div className="absolute right-0 top-11 z-20 w-80 rounded-md bg-background-100 p-2 shadow-menu">
+        <div className="animate-pop fixed z-50 w-80 rounded-md bg-background-100 p-2 shadow-menu [transform-origin:bottom_left]" style={pos ?? undefined}>
           {view === "menu" ? (
             <div role="menu" aria-label="Settings" className="flex flex-col">
               <MenuItem

@@ -16,7 +16,8 @@ export type Node =
   | { t: "func"; name: string; args: Node[] }
   | { t: "unary"; op: "-" | "+"; arg: Node }
   | { t: "percent"; arg: Node }
-  | { t: "bin"; op: string; left: Node; right: Node };
+  | { t: "bin"; op: string; left: Node; right: Node }
+  | { t: "array"; rows: Node[][] };
 
 type Token =
   | { k: "num"; v: number }
@@ -26,7 +27,9 @@ type Token =
   | { k: "word"; v: string }
   | { k: "op"; v: string }
   | { k: "paren"; v: "(" | ")" }
-  | { k: "comma" };
+  | { k: "comma" }
+  | { k: "brace"; v: "{" | "}" }
+  | { k: "semi" };
 
 export const colToNum = (s: string) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 export const numToCol = (n: number) => {
@@ -110,6 +113,12 @@ export function tokenize(src: string): Token[] {
     } else if (ch === ",") {
       out.push({ k: "comma" });
       i++;
+    } else if (ch === "{" || ch === "}") {
+      out.push({ k: "brace", v: ch });
+      i++;
+    } else if (ch === ";") {
+      out.push({ k: "semi" });
+      i++;
     } else if ("+-*/^&%".includes(ch)) {
       out.push({ k: "op", v: ch });
       i++;
@@ -160,6 +169,23 @@ export function parse(src: string): Node {
         const inner = expr(1);
         expect(")");
         return inner;
+      }
+      case "brace": {
+        // Array constant {a,b;c,d}: "," separates columns, ";" rows.
+        if (tok.v !== "{") throw new Error(`Unexpected } in ${src}`);
+        const rows: Node[][] = [[]];
+        for (;;) {
+          rows[rows.length - 1].push(expr(1));
+          const sep = tokens[p++];
+          if (sep?.k === "comma") continue;
+          if (sep?.k === "semi") {
+            rows.push([]);
+            continue;
+          }
+          if (sep?.k === "brace" && sep.v === "}") break;
+          throw new Error(`Bad array constant in ${src}`);
+        }
+        return { t: "array", rows };
       }
       case "op":
         if (tok.v === "-" || tok.v === "+") return { t: "unary", op: tok.v, arg: postfix(primary()) };
@@ -249,6 +275,10 @@ export function shiftFormula(src: string, dRow: number, dCol: number): string {
           return tok.v;
         case "comma":
           return ",";
+        case "brace":
+          return tok.v;
+        case "semi":
+          return ";";
       }
     })
     .join("");

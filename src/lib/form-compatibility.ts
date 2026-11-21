@@ -1,5 +1,5 @@
 import defaults from "./project-defaults.json";
-import { COMBINED_TML_PARAMETER, EMPTY_CAPACITY_FACTOR, EMPTY_FORM, type Form, type GeneratorRow } from "./model";
+import { COMBINED_TML_PARAMETER, EMPTY_CAPACITY_FACTOR, EMPTY_FORM, OPTIMIZATION_MODE, type Form, type GeneratorRow } from "./model";
 
 export function migrateForm(saved: Partial<Form> | null): Form {
   if (!saved) return structuredClone(defaults) as Form;
@@ -33,6 +33,8 @@ export function migrateForm(saved: Partial<Form> | null): Form {
   }
   return {
     ...EMPTY_FORM, ...saved, schema_version: 2, model_version: "share_03",
+    // Only BESS capacity optimization is offered; older forms may hold another mode.
+    optimization_mode: OPTIMIZATION_MODE,
     load: { ...EMPTY_FORM.load, ...saved.load },
     solar_pv: { ...EMPTY_FORM.solar_pv, ...saved.solar_pv },
     bess: { ...EMPTY_FORM.bess, ...saved.bess },
@@ -57,6 +59,7 @@ export function migrateForm(saved: Partial<Form> | null): Form {
 
 /** Existing coefficient fields remain editable; explicit edits switch to manual costs. */
 export function updateForm(previous: Form, next: Form): Form {
+  if (next.optimization_mode !== OPTIMIZATION_MODE) next = { ...next, optimization_mode: OPTIMIZATION_MODE };
   if (previous.generators === next.generators) return next;
   return {
     ...next,

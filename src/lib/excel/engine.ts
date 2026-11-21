@@ -100,7 +100,8 @@ function lift2(a: Value, b: Value, f: (x: Scalar, y: Scalar) => Scalar): Value {
   const pick = (M: Scalar[][], r: number, c: number): Scalar => {
     const rr = M.length === 1 ? 0 : r;
     const cc = M[0].length === 1 ? 0 : c;
-    return M[rr]?.[cc] ?? err(NA);
+    // Out of bounds is #N/A; an empty cell inside the array stays empty (null).
+    return rr < M.length && cc < (M[rr]?.length ?? 0) ? M[rr][cc] : err(NA);
   };
   return { arr: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => f(pick(A, r, c), pick(B, r, c)))) };
 }
@@ -183,6 +184,39 @@ function round(x: number, digits: number) {
   return (Math.sign(x) * Math.round(y)) / f;
 }
 
+// SUMIFS criterion: "=x", "<>x", ">5", "<=5" or a plain value (equality, text case-insensitive).
+function criterion(c: Scalar): (x: Scalar) => boolean {
+  if (typeof c === "string") {
+    const m = /^(<=|>=|<>|<|>|=)?([\s\S]*)$/.exec(c)!;
+    const op = m[1] ?? "=";
+    const rhsText = m[2];
+    const rhsNum = rhsText.trim() !== "" && Number.isFinite(Number(rhsText)) ? Number(rhsText) : null;
+    return (x) => {
+      if (x instanceof XErr) return false;
+      if (rhsNum !== null && typeof x === "number") {
+        const d = x - rhsNum;
+        return op === "=" ? d === 0 : op === "<>" ? d !== 0 : op === "<" ? d < 0 : op === ">" ? d > 0 : op === "<=" ? d <= 0 : d >= 0;
+      }
+      const xs = x === null ? "" : String(x).toLowerCase();
+      const r = rhsText.toLowerCase();
+      if (op === "=") return xs === r;
+      if (op === "<>") return xs !== r;
+      return false;
+    };
+  }
+  return (x) => !(x instanceof XErr) && x !== null && compare(x, c) === 0;
+}
+
+// TEXT(value, format) for the formats the workbook uses: "0", "0.0", "0.00%", "#,##0.00" …
+function formatText(v: number, fmt: string): string {
+  const pct = fmt.includes("%");
+  const x = pct ? v * 100 : v;
+  const dec = /\.(0+)/.exec(fmt)?.[1].length ?? 0;
+  const grouped = fmt.includes(",");
+  const s = round(x, dec).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: grouped });
+  return s + (pct ? "%" : "");
+}
+
 // ------------------------------------------------------------------------- engine
 type Scope = Map<string, Value>;
 
@@ -199,7 +233,17 @@ export class Engine {
     for (const [sheet, cells] of book) {
       for (const [addr, cell] of cells) {
         const key = `${sheet}!${addr}`;
-        if (cell.formula) this.formulas.set(key, parse(cell.formula));
+        // A formula that cannot be recomputed here (a link to another workbook, "[1]Sheet!A1")
+        // keeps the value Excel saved with it, as Excel itself does until links are updated.
+        if (cell.formula && /\[\d+\]/.test(cell.formula.replace(/"[^"]*"/g, ""))) {
+          this.constants.set(key, cell.value);
+        } else if (cell.formula) {
+          try {
+            this.formulas.set(key, parse(cell.formula));
+          } catch {
+            this.constants.set(key, cell.value);
+          }
+        }
         else this.constants.set(key, cell.value);
       }
     }
@@ -314,6 +358,8 @@ export class Engine {
       }
       case "func":
         return this.call(n.name, n.args, sheet, scope);
+      case "array":
+        return { arr: n.rows.map((row) => row.map((x) => first(this.eval(x, sheet, scope)))) };
     }
   }
 
@@ -487,6 +533,89 @@ export class Engine {
         if (xs instanceof XErr) return xs;
         const guess = this.num(args[1], sheet, scope, 0.1);
         return guess instanceof XErr ? guess : irr(xs, guess);
+      }
+      case "COUNT": {
+        let k = 0;
+        for (const a of args) for (const row of asArr(this.eval(a, sheet, scope))) for (const x of row) if (typeof x === "number") k++;
+        return k;
+      }
+      case "INT":
+        return lift1(ev(0), (x) => {
+          const v = toNum(x);
+          return v instanceof XErr ? v : Math.floor(v);
+        });
+      case "LN":
+        return lift1(ev(0), (x) => {
+          const v = toNum(x);
+          return v instanceof XErr ? v : v <= 0 ? err(NUM) : Math.log(v);
+        });
+      case "ROUNDUP":
+      case "ROUNDDOWN": {
+        const d = this.num(args[1], sheet, scope, 0);
+        if (d instanceof XErr) return d;
+        return lift1(ev(0), (x) => {
+          const v = toNum(x);
+          if (v instanceof XErr) return v;
+          const f = 10 ** Math.trunc(d);
+          const y = Number((Math.abs(v) * f).toPrecision(15));
+          return (Math.sign(v) * (name === "ROUNDUP" ? Math.ceil(y) : Math.floor(y))) / f;
+        });
+      }
+      case "ISNUMBER":
+        return lift1(ev(0), (x) => typeof x === "number");
+      case "N": {
+        const x = first(ev(0));
+        return typeof x === "number" ? x : typeof x === "boolean" ? (x ? 1 : 0) : x instanceof XErr ? x : 0;
+      }
+      case "LEFT": {
+        const k = this.num(args[1], sheet, scope, 1);
+        if (k instanceof XErr) return k;
+        return lift1(ev(0), (x) => {
+          const s = toText(x);
+          return s instanceof XErr ? s : s.slice(0, Math.max(0, Math.trunc(k)));
+        });
+      }
+      case "TEXT": {
+        const fmt = toText(first(ev(1)));
+        if (fmt instanceof XErr) return fmt;
+        return lift1(ev(0), (x) => {
+          const v = toNum(x);
+          if (v instanceof XErr) return typeof x === "string" ? x : v;
+          return formatText(v, fmt);
+        });
+      }
+      case "SUMPRODUCT": {
+        const arrays = args.map((a) => asArr(this.eval(a, sheet, scope)));
+        if (!arrays.length) return err(VALUE);
+        const rows = arrays[0].length;
+        const cols = arrays[0][0]?.length ?? 0;
+        if (arrays.some((m) => m.length !== rows || (m[0]?.length ?? 0) !== cols)) return err(VALUE);
+        let s = 0;
+        for (let r = 0; r < rows; r++)
+          for (let c = 0; c < cols; c++) {
+            let p = 1;
+            for (const m of arrays) {
+              const x = m[r][c];
+              if (x instanceof XErr) return x;
+              p *= typeof x === "number" ? x : typeof x === "boolean" ? 0 : 0;
+            }
+            s += p;
+          }
+        return s;
+      }
+      case "SUMIFS": {
+        const sumRange = asArr(ev(0));
+        const pairs: { range: Scalar[][]; test: (x: Scalar) => boolean }[] = [];
+        for (let i = 1; i + 1 < args.length; i += 2) pairs.push({ range: asArr(ev(i)), test: criterion(first(ev(i + 1))) });
+        let s = 0;
+        for (let r = 0; r < sumRange.length; r++)
+          for (let c = 0; c < sumRange[r].length; c++) {
+            if (!pairs.every((p) => p.test(p.range[r]?.[c] ?? null))) continue;
+            const x = sumRange[r][c];
+            if (x instanceof XErr) return x;
+            if (typeof x === "number") s += x;
+          }
+        return s;
       }
       case "NPV": {
         const rate = this.num(args[0], sheet, scope);

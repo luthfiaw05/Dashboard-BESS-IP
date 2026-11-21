@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Activity,
   BatteryCharging,
@@ -11,7 +11,6 @@ import {
   FileSpreadsheet,
   History,
   Landmark,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
@@ -20,17 +19,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAppState } from "@/components/app-state";
+import { DefaultsMenu } from "@/components/defaults-menu";
 import { stepStatus, type StepStatus } from "@/lib/progress";
 
 const GROUPS: { title: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
   {
     title: "Model input",
     items: [
-      { href: "/data", label: "Load data & period", icon: FileSpreadsheet },
-      { href: "/pembangkit", label: "Generators & costs", icon: Factory },
-      { href: "/solar", label: "Solar PV", icon: Sun },
-      { href: "/bess", label: "BESS & paired plant", icon: BatteryCharging },
-      { href: "/sensitivitas", label: "Sensitivity", icon: SlidersHorizontal },
+      { href: "/data", label: "Load Profile", icon: FileSpreadsheet },
+      { href: "/pembangkit", label: "Generator Data", icon: Factory },
+      { href: "/solar", label: "Solar PV Data", icon: Sun },
+      { href: "/bess", label: "BESS Data", icon: BatteryCharging },
+      { href: "/sensitivitas", label: "Sensitivity & Scenario", icon: SlidersHorizontal },
     ],
   },
   {
@@ -59,27 +59,31 @@ const fade = (collapsed: boolean) =>
 // Logo heights: 40px in the sidebar and mobile bar. The UP2M UI DTE logo is 146×195.
 // In the sidebar the full PLN Indonesia Power logo switches to the 40px PLN emblem and UP2M fades out when collapsed.
 function SidebarLogos({ collapsed }: { collapsed: boolean }) {
+  // Both PLN logos stay mounted in the same spot and crossfade, while the sidebar's
+  // width animation clips the wide one: no jump when the image is swapped.
+  const swap = `transition-opacity duration-300 ${EASE}`;
   return (
     <div className="flex items-center gap-3" title={collapsed ? "PLN Indonesia Power" : undefined}>
-      {collapsed ? (
-        <Image
-          src="/LOGO/PLN.svg"
-          alt="PLN"
-          width={40}
-          height={40}
-          priority
-          className="size-10 shrink-0 object-contain"
-        />
-      ) : (
+      <div className="relative h-10 w-[162px] shrink-0">
         <Image
           src="/LOGO/Logo%20PLN%20Indonesia%20Power.svg"
-          alt="PLN Indonesia Power"
+          alt={collapsed ? "" : "PLN Indonesia Power"}
+          aria-hidden={collapsed}
           width={162}
           height={40}
           priority
-          className="h-10 w-auto shrink-0 object-contain"
+          className={`absolute inset-y-0 left-0 h-10 w-auto max-w-none object-contain ${swap} ${collapsed ? "opacity-0" : "opacity-100"}`}
         />
-      )}
+        <Image
+          src="/LOGO/PLN.svg"
+          alt={collapsed ? "PLN" : ""}
+          aria-hidden={!collapsed}
+          width={40}
+          height={40}
+          priority
+          className={`absolute inset-y-0 left-0 size-10 object-contain ${swap} ${collapsed ? "opacity-100" : "opacity-0"}`}
+        />
+      </div>
       <Image
         src="/LOGO/UP2MUI%20DTE.svg"
         alt="UP2M DTE FT UI"
@@ -206,7 +210,6 @@ function stepHint(step: number, label: string, progress: StepStatus) {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { form } = useAppState();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -231,12 +234,6 @@ export function Sidebar() {
       } catch {}
       return next;
     });
-  };
-
-  const handleLogout = async () => {
-    await fetch("/auth", { method: "DELETE" }).catch(() => null);
-    router.push("/login");
-    router.refresh();
   };
 
   return (
@@ -265,7 +262,15 @@ export function Sidebar() {
           </div>
 
           {/* Navigation Items */}
-          <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto p-3">
+          {/* Scrollbar hidden (still scrollable on short screens) so the narrow bar stays clean;
+              groups sit closer when collapsed, where titles become thin dividers. */}
+          <nav
+            aria-label="Main navigation"
+            style={{ scrollbarWidth: "none" }}
+            className={`flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-3 no-scrollbar transition-[gap] duration-300 ${EASE} ${
+              isCollapsed ? "gap-1" : "gap-5"
+            }`}
+          >
             {GROUPS.map((group, groupIdx) => (
               <div key={group.title} className="flex flex-col gap-0.5">
                 {/* Same height in both states: the title fades into a divider line. */}
@@ -321,17 +326,9 @@ export function Sidebar() {
           {/* Model Status Widget */}
           <RunStatus collapsed={isCollapsed} />
 
-          {/* Sign Out Button */}
-          <div className="border-t border-gray-alpha-400 p-3">
-            <button
-              onClick={handleLogout}
-              title={isCollapsed ? "Sign out" : undefined}
-              aria-label="Sign out"
-              className="flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-sm px-3 text-label-14 whitespace-nowrap text-gray-900 transition-colors hover:bg-gray-alpha-100 hover:text-red-600"
-            >
-              <LogOut size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
-              <span className={fade(isCollapsed)}>Sign out</span>
-            </button>
+          {/* Settings (the manual is the floating button, bottom right) */}
+          <div className="flex flex-col gap-0.5 border-t border-gray-alpha-400 p-3">
+            <DefaultsMenu labelClassName={fade(isCollapsed)} />
           </div>
         </div>
       </aside>
@@ -340,14 +337,9 @@ export function Sidebar() {
       <header className="sticky top-0 z-20 border-b border-gray-alpha-400 bg-background-100 lg:hidden">
         <div className="flex h-16 items-center justify-between px-4">
           <Logos size={40} />
-          <button
-            onClick={handleLogout}
-            title="Sign out"
-            className="flex items-center gap-1.5 rounded-sm border border-gray-alpha-400 px-2.5 py-1 text-label-12 text-gray-900 hover:text-red-600 cursor-pointer"
-          >
-            <LogOut size={13} />
-            <span>Sign out</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <DefaultsMenu labelClassName="sr-only" />
+          </div>
         </div>
         <nav aria-label="Main navigation" className="flex gap-1 overflow-x-auto px-3 pb-2">
           {items.map(({ href, label }) => {

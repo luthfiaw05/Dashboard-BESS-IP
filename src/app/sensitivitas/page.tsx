@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppState } from "@/components/app-state";
+import { BessRules } from "@/components/bess-rules";
 import { Card, Field, Notice, NumInput, PageHeader, Switch, TextInput } from "@/components/ui";
 import { fmtOrDash, sensitivityRows } from "@/lib/model";
 
@@ -39,10 +40,30 @@ export default function SensitivityPage() {
   return (
     <>
       <PageHeader
-        crumb="Sensitivity"
-        title="Sensitivity analysis"
+        crumb="Sensitivity & Scenario"
+        title="Sensitivity & Scenario"
         description="Optional extra runs that change selected inputs of the base case."
       />
+
+      <Card title="Base case" description="Settings that apply to the base case and every scenario.">
+        <div className="w-64">
+          <Field
+            label="Unserved-load penalty"
+            param="load_shedding_penalty_per_mwh"
+            unit="$/MWh"
+            help="Cost of each MWh of load that is not served."
+          >
+            <NumInput
+              ariaLabel="Unserved-load penalty"
+              value={form.solver.load_shedding_penalty_per_mwh}
+              min={0}
+              onChange={(v) => update((f) => ({ ...f, solver: { ...f.solver, load_shedding_penalty_per_mwh: v } }))}
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <BessRules />
 
       <Card
         title="Scenarios"

@@ -6,7 +6,14 @@ import { Cloud, HardDrive } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { Button, Card, Notice, PageHeader } from "@/components/ui";
 import { cloud, saveRunToCloud, useRunList } from "@/lib/cloud";
-import { OPTIMIZATION_MODES, fmtDateTime } from "@/lib/model";
+import { fmtDateTime } from "@/lib/model";
+
+// Past runs may still carry the retired modes.
+const MODE_LABELS: Record<string, string> = {
+  full_horizon_bess_sizing: "Optimize BESS capacity",
+  rolling_horizon_fixed_bess: "Fixed BESS capacity",
+  full_horizon_no_bess_mip_start: "Warm start without BESS",
+};
 
 export default function HistoryPage() {
   const { setSelectedRunId, queuedRun } = useAppState();
@@ -64,7 +71,7 @@ export default function HistoryPage() {
                   <td className="px-4 py-2 font-medium">{r.run_id}</td>
                   <td className="px-4 py-2 tabular-nums text-gray-900">{fmtDateTime(r.created_at)}</td>
                   <td className="px-4 py-2">{r.load_source ?? "—"}</td>
-                  <td className="px-4 py-2">{OPTIMIZATION_MODES.find((m) => m.value === r.optimization_mode)?.label ?? "—"}</td>
+                  <td className="px-4 py-2">{(r.optimization_mode && MODE_LABELS[r.optimization_mode]) || "—"}</td>
                   <td className="px-4 py-2">
                   {r.solver ? `${r.solver.toUpperCase()} · ` : ""}
                   {r.termination_condition ?? "—"}

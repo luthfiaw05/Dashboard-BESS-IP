@@ -1,8 +1,25 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, SESSION_MAX_AGE, authConfigured, checkCredentials, createSession } from "@/lib/session";
 
-// POST signs in (JSON { username, password }), DELETE signs out.
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// True when the dashboard is opened on this computer (no credentials needed there).
+function isLocal(request: Request): boolean {
+  const host = (request.headers.get("host") ?? "").replace(/:\d+$/, "").toLowerCase();
+  return LOCAL_HOSTS.has(host) &&!request.headers.get("cf-connecting-ip");
+}
+
+// POST signs in (JSON { username, password }, or { local: true } on this computer), DELETE signs out.
 export async function POST(request: Request) {
+  if (isLocal(request)) {
+    (await cookies()).set(SESSION_COOKIE, await createSession(), {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE,
+    });
+    return Response.json({ ok: true });
+  }
   if (!authConfigured()) {
     return Response.json(
       { detail: "Sign-in is not configured on the server (DASHBOARD_USERNAME, DASHBOARD_PASSWORD, SESSION_SECRET)." },

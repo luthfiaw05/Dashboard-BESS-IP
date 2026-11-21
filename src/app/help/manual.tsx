@@ -138,32 +138,34 @@ export const MANUAL: Part[] = [
                 <Steps
                   items={[
                     <>
-                      <Ui>Load data & period</Ui>: pick the simulation method, the load file and the time range.
+                      <Ui>Load Profile</Ui>: pick the load file and the time range.
                     </>,
                     <>
-                      <Ui>Generators & costs</Ui>: enter each unit’s limits and cost.
+                      <Ui>Generator Data</Ui>: enter each unit’s limits and cost.
                     </>,
                     <>
-                      <Ui>Solar PV</Ui> (optional): add a PV unit.
+                      <Ui>Solar PV Data</Ui> (optional): add a PV unit.
                     </>,
                     <>
-                      <Ui>BESS & paired plant</Ui>: set the battery limits, costs and the plant it works with.
+                      <Ui>BESS Data</Ui>: set the battery limits, efficiency and costs.
                     </>,
                     <>
-                      <Ui>Sensitivity</Ui> (optional): define extra scenarios.
+                      <Ui>Sensitivity & Scenario</Ui>: the unserved-load penalty, how the BESS works with its paired plant, exact
+                      capacity factors and (optional) extra scenarios.
                     </>,
                     <>
-                      <Ui>Run model</Ui>: choose the solver and press <Ui>Run model</Ui>.
+                      <Ui>Run model</Ui>: check <Ui>Simulation control</Ui> and press <Ui>Run model</Ui>.
                     </>,
                     <>
-                      Read the outcome in <Ui>Run results</Ui>, compare earlier runs in <Ui>Run history</Ui>, and test the business
-                      case in <Ui>Feasibility analysis</Ui>.
+                      Read the outcome in <Ui>Run results</Ui>, where each case is screened as technically feasible or not. Send the
+                      feasible cases to <Ui>Feasibility analysis</Ui> for the business case, and compare earlier runs in{" "}
+                      <Ui>Run history</Ui>.
                     </>,
                   ]}
                 />
                 <Callout tone="tip">
-                  The fastest start is <Ui>Settings → Load project defaults</Ui> (gear icon, top right). It fills every page with the
-                  project’s reference inputs, which you can then adjust.
+                  The fastest start is <Ui>Settings → Load project defaults</Ui> (bottom of the sidebar). It fills every page with
+                  the project’s reference inputs, which you can then adjust.
                 </Callout>
               </>
             ),
@@ -188,21 +190,34 @@ export const MANUAL: Part[] = [
                       completed, stopped or failed.
                     </>,
                     <>
-                      <Ui>Page header</Ui> (top): page title and short description. On the right: <Ui>?</Ui> opens this manual at the
-                      chapter for the current page, and the gear opens <Ui>Settings</Ui>. On Run model, the <Ui>Run model</Ui> button
-                      sits here too.
+                      <Ui>Settings</Ui> (bottom of the sidebar): the menu for defaults, export, import and restore.
+                    </>,
+                    <>
+                      <Ui>Manual</Ui> (turquoise button, bottom right of every page): opens this manual at the chapter for the
+                      current page. The <Ui>Glossary</Ui> tab at the top of the manual explains every term, abbreviation and
+                      formula (CF, EAF, SOC, NPV and more).
+                    </>,
+                    <>
+                      <Ui>Page header</Ui> (top): page title and short description. The button on the right collapses or expands all
+                      sections of the page at once. On Run model, <Ui>Simulation control</Ui> and the <Ui>Run model</Ui> button sit
+                      here too.
+                    </>,
+                    <>
+                      <Ui>Sections</Ui>: every card can be collapsed with the arrow at its top right. Collapsed sections keep their
+                      values; each page opens with all sections expanded.
                     </>,
                   ]}
                 />
                 <P>
                   Inputs are kept as you type and stay when you move between pages{desktop ? " or close the app" : ""}. Hover a field
-                  label to see the name of the model parameter it sets.
+                  label to see the name of the model parameter it sets; labels with a dotted underline (for example P<sub>max</sub>)
+                  also explain the field.
                 </P>
               </>
             ),
           },
-          desktop
-            ? {
+          ...(desktop
+            ? [{
                 id: "starting",
                 title: "Starting and closing the app",
                 body: (
@@ -220,20 +235,8 @@ export const MANUAL: Part[] = [
                     </Callout>
                   </>
                 ),
-              }
-            : {
-                id: "starting",
-                title: "Signing in",
-                body: (
-                  <>
-                    <P>
-                      Sign in with the username and password you were given. The session stays signed in on this browser until you
-                      press <Ui>Sign out</Ui> at the bottom of the sidebar.
-                    </P>
-                    <Callout>Accounts are created by the project administrator; there is no self sign-up.</Callout>
-                  </>
-                ),
-              },
+              }]
+            : []),
         ],
       },
     ],
@@ -243,25 +246,9 @@ export const MANUAL: Part[] = [
     chapters: [
       {
         id: "load-data",
-        title: "Load data & period",
-        summary: "Simulation method, load file, columns and time range.",
+        title: "Load Profile",
+        summary: "Load file, columns and time range.",
         topics: [
-          {
-            id: "simulation-method",
-            title: "Simulation method",
-            body: (
-              <>
-                <P>Choose how the model treats the BESS:</P>
-                <Fields
-                  rows={[
-                    ["Optimize BESS capacity", "One solve over the whole period. The model chooses the best BESS power and energy, up to the limits on the BESS page. Use this for sizing studies."],
-                    ["Fixed BESS capacity", "You give the BESS size (on Run model); the model only decides the dispatch. The period is solved in windows (rolling horizon), which is faster for long periods. BESS investment cost is not part of the objective."],
-                    ["Warm start without BESS", "First solves without a BESS, then uses that answer as a starting point for the sizing solve. Can speed up hard cases. Needs Gurobi and the BESS switched on."],
-                  ]}
-                />
-              </>
-            ),
-          },
           {
             id: "load-file",
             title: "Load file",
@@ -283,8 +270,9 @@ export const MANUAL: Part[] = [
                   ]}
                 />
                 <P>
-                  The check box under the file shows whether it was read, the separator found and the number of rows and columns. A
-                  preview of the first rows and a chart of the selected load appear at the bottom of the page.
+                  The page has three sections, top to bottom: <Ui>Load data source</Ui>, <Ui>Load profile</Ui> and{" "}
+                  <Ui>Simulation period</Ui>. The check box under the file shows whether it was read, the separator found and the
+                  number of rows and columns. A preview of the first rows and a chart of the selected load appear at the bottom.
                 </P>
               </>
             ),
@@ -296,29 +284,33 @@ export const MANUAL: Part[] = [
               <Fields
                 rows={[
                   ["Profile type", <>
-                    <Ui>Chronological</Ui> uses the time series as it is. <Ui>Daily percentile</Ui> builds one representative day: for
-                    each hour, the chosen percentile of all days (P90 = a high-load day).
+                    <Ui>Chronological</Ui> uses the time series as it is. <Ui>Ordered Base</Ui> builds one representative day: for
+                    each hour, the loads of all days are sorted from low to high and the chosen percentile is taken (P50 = median, P90 = a high-load day).{" "}
+                    <Ui>Occurrence Base</Ui> also builds one representative day, using for each hour the most frequently occurring load (mode).
                   </>],
                   ["Timestamp column", "Column with the date and time. Only date columns are offered."],
                   ["Load column", "Column with the load. Only numeric columns are offered.", "MW"],
                   ["Data interval", "Time between rows. Filled in from the file when it is opened.", "min"],
-                  ["Load percentile", "Daily percentile only: which percentile to use, 0–100.", "P%"],
+                  ["Load percentile", "Ordered Base only: which percentile to use, 0–100.", "P%"],
                 ]}
               />
             ),
           },
           {
             id: "period",
-            title: "Simulation period and annualization",
+            title: "Simulation period",
             body: (
               <>
                 <Fields
                   rows={[
-                    ["Start", "First time step to model. Empty = first row of the file."],
-                    ["Duration", "Length of the period. Empty = to the end of the file. Daily percentile always models 24 hours.", "hours"],
-                    ["Annualization factor", "Scales the modeled period to one year, so costs read per year. Automatic unless you type a value.", "×"],
+                    ["Start", "First day to model; the period starts at 00:00 of that day. Empty = first row of the file. Chronological only."],
+                    ["Duration", "Length of the period. Empty = to the end of the file. Ordered Base and Occurrence Base always model 24 hours.", "hours"],
                   ]}
                 />
+                <P>
+                  Costs are reported per year. The model scales the modeled period to one year automatically; there is nothing to
+                  enter:
+                </P>
                 <Formula>Annualization factor = 365 × 24 ÷ duration (hours)</Formula>
                 <Callout tone="tip">
                   Long periods solve slowly. Test a setup with a few days first, then run the full period.
@@ -330,7 +322,7 @@ export const MANUAL: Part[] = [
       },
       {
         id: "generators",
-        title: "Generators & costs",
+        title: "Generator Data",
         summary: "Unit limits and generation cost.",
         topics: [
           {
@@ -338,7 +330,10 @@ export const MANUAL: Part[] = [
             title: "Adding units",
             body: (
               <>
-                <P>Each generator is a card. There are three ways to fill them:</P>
+                <P>
+                  Each generator is a full-width card with three sections: <Ui>Technical</Ui>, <Ui>Commercial</Ui> and{" "}
+                  <Ui>Operational</Ui>. There are three ways to fill them:
+                </P>
                 <List
                   items={[
                     <>
@@ -353,22 +348,25 @@ export const MANUAL: Part[] = [
                   ]}
                 />
                 <P>
-                  Untick <Ui>Active</Ui> to leave a unit out of the run without deleting it. Unit names must be unique.
+                  Set <Ui>Status</Ui> to <Ui>Off</Ui> to leave a unit out of the run without deleting it. Unit names must be unique.
                 </P>
               </>
             ),
           },
           {
             id: "technical",
-            title: "Technical limits",
+            title: "Technical",
             body: (
               <Fields
                 rows={[
-                  ["Initial status", <>
-                    <Ui>Free</Ui>: the model decides whether the unit starts ON or OFF. <Ui>ON</Ui> / <Ui>OFF</Ui>: fixed at the start.
+                  ["Status", <>
+                    <Ui>On</Ui>: the unit takes part in the run. <Ui>Off</Ui>: it is left out (its values are kept).
                   </>],
-                  ["DMN · maximum output", "Net dependable capacity (Pmax).", "MW"],
-                  ["TML · minimum output while ON", "Technical minimum load (Pmin). The share of DMN is shown below the field.", "MW"],
+                  ["Initial status", <>
+                    <Ui>Optimized</Ui>: the model decides whether the unit starts ON or OFF. <Ui>On</Ui> / <Ui>Off</Ui>: fixed at the start.
+                  </>],
+                  ["Pmax", "Maximum output power that can be delivered.", "MW"],
+                  ["Pmin", "Minimum produced power. The share of Pmax is shown below the field.", "MW"],
                   ["Ramp up / down", "Largest change of output per minute. Empty = no limit.", "MW/min"],
                   ["Min UP / DOWN", "Shortest time the unit must stay ON / OFF after switching. Empty = 24 hours.", "hours"],
                 ]}
@@ -377,7 +375,7 @@ export const MANUAL: Part[] = [
           },
           {
             id: "cost",
-            title: "Cost methods",
+            title: "Commercial: cost method and curve",
             body: (
               <>
                 <P>The hourly generation cost of a unit producing P MW is:</P>
@@ -386,9 +384,15 @@ export const MANUAL: Part[] = [
                   rows={[
                     ["Manual", "You enter α (quadratic), β (linear) and γ (no-load cost)."],
                     ["Fitted", "The model fits α and β to the unit's marginal cost points (γ = 0). The fitted values are shown on the card."],
-                    ["Piecewise", "The model uses the unit's marginal cost points directly as the cost curve."],
+                    ["Piecewise", "The model uses the unit's marginal cost points directly: straight lines between the points, held flat beyond the first and last point."],
                   ]}
                 />
+                <P>
+                  For Fitted and Piecewise, the card shows the unit’s own <Ui>Marginal cost points</Ui> (output in MW, marginal cost
+                  in $/MWh): add, edit or delete them right there. Next to them, the <Ui>Marginal cost curve</Ui> shows the cost the
+                  model will use as a line, the points as dots and the P<sub>min</sub>–P<sub>max</sub> range shaded. It updates as
+                  you type.
+                </P>
                 <P>
                   For Manual and Fitted, the quadratic cost is split into straight-line segments (15 by default) so that every solver
                   can handle it.
@@ -398,11 +402,11 @@ export const MANUAL: Part[] = [
           },
           {
             id: "capacity-factor",
-            title: "Capacity factor limits",
+            title: "Operational: capacity factor limits",
             body: (
               <Fields
                 rows={[
-                  ["Capacity factor (min)", "Lowest average output over the run, as a share of DMN.", "%"],
+                  ["Capacity factor (min)", "Lowest average output over the run, as a share of Pmax.", "%"],
                   ["EAF (max)", "Equivalent availability factor: highest average output over the run.", "%"],
                 ]}
               />
@@ -413,9 +417,10 @@ export const MANUAL: Part[] = [
             title: "Marginal cost points",
             body: (
               <P>
-                The table at the bottom lists loading (MW) and marginal cost ($/MWh) pairs. Each row belongs to the unit named in
-                its first column, so the name must match the unit card exactly. Load the points from the model file, import a CSV,
-                or add rows by hand. Only units with the Fitted or Piecewise cost method use them.
+                The table at the bottom lists the points of all units in one place, for importing and bulk edits: loading (MW) and
+                marginal cost ($/MWh) pairs, each belonging to the unit named in its first column (the name must match the unit card
+                exactly). Load the points from the model file, import a CSV, or add rows by hand. It is the same data the unit cards
+                show. Only units with the Fitted or Piecewise cost method use them.
               </P>
             ),
           },
@@ -423,7 +428,7 @@ export const MANUAL: Part[] = [
       },
       {
         id: "solar-pv",
-        title: "Solar PV",
+        title: "Solar PV Data",
         summary: "Optional PV unit and its availability profile.",
         topics: [
           {
@@ -441,7 +446,7 @@ export const MANUAL: Part[] = [
                     ["Installed capacity", "Nameplate capacity.", "MW"],
                     ["Marginal cost", "Cost per MWh produced.", "$/MWh"],
                     ["Availability column", "Column of the load file with values 0–1 (0 = no output, 1 = full capacity)."],
-                    ["PV percentile", "Daily percentile profiles only.", "P%"],
+                    ["PV percentile", "Ordered Base profiles only.", "P%"],
                     ["Allow PV curtailment", "On: the model may use less PV than available. Off: all available PV must be used (must-take)."],
                   ]}
                 />
@@ -453,8 +458,8 @@ export const MANUAL: Part[] = [
       },
       {
         id: "bess",
-        title: "BESS & paired plant",
-        summary: "Battery limits, efficiency, costs and joint rules with a thermal plant.",
+        title: "BESS Data",
+        summary: "Battery limits, efficiency and costs.",
         topics: [
           {
             id: "bess-spec",
@@ -505,22 +510,55 @@ export const MANUAL: Part[] = [
               </>
             ),
           },
+        ],
+      },
+      {
+        id: "sensitivity",
+        title: "Sensitivity & Scenario",
+        summary: "Base-case settings, the paired plant, exact capacity factors and extra scenarios.",
+        topics: [
           {
-            id: "paired-plant",
-            title: "Operation mode and paired plant",
+            id: "base-case",
+            title: "Base case",
             body: (
               <>
                 <Fields
                   rows={[
-                    ["Dedicated", "The BESS charges only from the paired thermal plant, and plant output + discharge − charge never exceeds that plant's DMN."],
+                    ["Unserved-load penalty", "Cost of each MWh of load that is not served. Set it high so the model sheds load only when there is no other way.", "$/MWh"],
+                  ]}
+                />
+                <Callout>
+                  This card and the next two apply to the base case and every scenario, also when <Ui>Run sensitivity analysis</Ui> is
+                  off. Problems in them show on step 5 in the sidebar.
+                </Callout>
+              </>
+            ),
+          },
+          {
+            id: "paired-plant",
+            title: "BESS operation and paired thermal plant",
+            body: (
+              <>
+                <Fields
+                  rows={[
+                    ["Dedicated", "The BESS charges only from the paired thermal plant, and plant output + discharge − charge never exceeds that plant's Pmax."],
                     ["Standalone", "The BESS charges from any generator. The paired-plant rules do not apply."],
                     ["Paired thermal plant", "The thermal unit the BESS works with (Dedicated mode). Only active units are offered."],
-                    ["Joint TML", "While the plant is ON, plant output + discharge − charge must stay at or above this value.", "MW"],
-                    ["Joint ramping limit", "Limit on how fast plant output + discharge − charge may change. The plant's own ramp limits still apply; the BESS supplies the difference.", "MW/min"],
+                    [
+                      "Delivered Pmin",
+                      "Overrides the combined PLTU + BESS TML: while the plant is ON, plant output + discharge − charge must stay at or above this value.",
+                      "MW",
+                    ],
+                    [
+                      "Hybrid ramp rate",
+                      "Enforces a combined PLTU + BESS ramp rate: limit on how fast plant output + discharge − charge may change. The plant's own ramp limits still apply; the BESS supplies the difference.",
+                      "MW/min",
+                    ],
                   ]}
                 />
                 <Callout tone="warning">
-                  The joint rules need the BESS included in the run. If the BESS is switched off, switch these rules off too.
+                  Delivered Pmin and Hybrid ramp rate need the BESS included in the run (BESS Data). If the BESS is switched off,
+                  switch these rules off too.
                 </Callout>
               </>
             ),
@@ -531,7 +569,7 @@ export const MANUAL: Part[] = [
             body: (
               <>
                 <P>Fix the energy a unit must produce over the run:</P>
-                <Formula>Energy = CF ÷ 100 × DMN × modeled hours</Formula>
+                <Formula>Energy = CF ÷ 100 × Pmax × modeled hours</Formula>
                 <List
                   items={[
                     <>
@@ -543,17 +581,9 @@ export const MANUAL: Part[] = [
                     </>,
                   ]}
                 />
-                <Callout>Exact capacity factors work only with full-horizon methods (not Fixed BESS capacity).</Callout>
               </>
             ),
           },
-        ],
-      },
-      {
-        id: "sensitivity",
-        title: "Sensitivity",
-        summary: "Extra runs that change selected inputs.",
-        topics: [
           {
             id: "scenarios",
             title: "Defining scenarios",
@@ -571,9 +601,9 @@ export const MANUAL: Part[] = [
                   ]}
                 />
                 <P>
-                  The matrix rows follow your inputs: unit limits and capacity factors, the joint TML and ramp, BESS power and cost,
-                  and the price of other generators. The base case runs first, then each scenario as a separate model run, so run
-                  time grows with the number of scenarios.
+                  The matrix rows follow your inputs: unit limits and capacity factors, Delivered P<sub>min</sub> and the hybrid ramp
+                  rate, BESS power and cost, and the price of other generators. The base case runs first, then each scenario as a
+                  separate model run, so run time grows with the number of scenarios.
                 </P>
                 <Callout>The names Base, Parameter, Generator and Unit are reserved. Each scenario needs at least one value.</Callout>
               </>
@@ -589,13 +619,18 @@ export const MANUAL: Part[] = [
       {
         id: "run-model",
         title: "Run model",
-        summary: "Solver choice, limits, starting and stopping a run.",
+        summary: "Simulation control, starting and stopping a run, run progress.",
         topics: [
           {
             id: "solvers",
-            title: "Choosing a solver",
+            title: "Simulation control",
             body: (
               <>
+                <P>
+                  The solver settings sit behind the <Ui>Simulation control</Ui> button next to <Ui>Run model</Ui> (top right). The
+                  button itself shows the current choice, for example “HiGHS · no time limit · gap 0.05 %”; an amber dot means the
+                  chosen solver is not ready. Click it to change:
+                </P>
                 <Fields
                   rows={[
                     ["HiGHS", "Open source, no license. Handles every cost method. Recommended default."],
@@ -606,30 +641,12 @@ export const MANUAL: Part[] = [
                         ? "Commercial, fastest. Only available when Gurobi with a full license is installed on this computer."
                         : "Commercial, fastest. Runs on a licensed worker; refused while none is online (never switched to another solver).",
                     ],
+                    ["Time limit", "The solver stops after this time and keeps the best solution found. 0 = no limit.", "s"],
+                    ["Relative MIP gap", "The solver stops when the best solution is proven within this distance of the optimum. Default 0.05 %.", "%"],
                   ]}
                 />
-                {!desktop && (
-                  <P>
-                    <Ui>Runs on</Ui> shows which computer will compute the run and whether it is online. A run for an offline
-                    computer waits in the queue until it comes online.
-                  </P>
-                )}
+                <P>The unserved-load penalty is set on Sensitivity & Scenario.</P>
               </>
-            ),
-          },
-          {
-            id: "solver-settings",
-            title: "Solver settings",
-            body: (
-              <Fields
-                rows={[
-                  ["Unserved-load penalty", "Cost of load that cannot be served. Set it high so the model sheds load only when there is no other way.", "$/MWh"],
-                  ["Time limit", "The solver stops after this time and keeps the best solution found. 0 = no limit.", "s"],
-                  ["Relative MIP gap", "The solver stops when the best solution is proven within this fraction of the optimum. 0.0005 = 0.05 %.", "fraction"],
-                  ["Fixed BESS power", "Fixed BESS capacity only. Energy follows from the BESS duration.", "MW"],
-                  ["Number of windows / look-ahead overlap", "Fixed BESS capacity only: how the period is split, and how many hours each window looks past its end.", "— / h"],
-                ]}
-              />
             ),
           },
           {
@@ -653,8 +670,12 @@ export const MANUAL: Part[] = [
                   ]}
                 />
                 <P>
-                  While solving, four figures show how the search is going: <Ui>Best solution so far</Ui>, <Ui>Lower bound</Ui>,
-                  the <Ui>Gap</Ui> between them (the run stops when it reaches the MIP gap) and the <Ui>Solver time</Ui>.
+                  <Ui>Run status</Ui> shows a progress bar with a percentage, the current step and the elapsed time, and a row of
+                  steps that are ticked off as they finish. While solving, the percentage follows the solver itself: how close the{" "}
+                  <Ui>Gap</Ui> is to the MIP gap, or how much of the time limit is used. It stays below 100 % until the run is
+                  finished. Four figures show how the search is going: <Ui>Best solution so far</Ui>, <Ui>Lower bound</Ui>, the{" "}
+                  <Ui>Gap</Ui> between them and the <Ui>Solver time</Ui>. When the run is done, <Ui>Results are ready</Ui> appears
+                  with a <Ui>View results</Ui> button.
                 </P>
                 <P>
                   To stop, press the red button (same place) and confirm. The inputs stay as they are, so you can change them and run
@@ -709,6 +730,28 @@ export const MANUAL: Part[] = [
             ),
           },
           {
+            id: "screening",
+            title: "Scenario screening (technical feasibility)",
+            body: (
+              <>
+                <P>
+                  Right under the summary, every case of the run (Base and each scenario) is marked <Ui>Feasible</Ui> or{" "}
+                  <Ui>TNF</Ui> (technically not feasible), with the reason and its key figures. A case is TNF when:
+                </P>
+                <List
+                  items={[
+                    <>the solver found no solution, or the model is infeasible or unbounded;</>,
+                    <>load is left unserved (more than 0.001 MWh).</>,
+                  ]}
+                />
+                <P>
+                  Tick the feasible cases you want to evaluate and press <Ui>Continue to financial feasibility</Ui>. TNF cases cannot
+                  be sent on, and neither can a feasible case in which the model built no BESS (0 MWh).
+                </P>
+              </>
+            ),
+          },
+          {
             id: "dispatch-chart",
             title: "Dispatch chart",
             body: (
@@ -720,7 +763,7 @@ export const MANUAL: Part[] = [
                     <Ui>Share of supply (%)</Ui>.
                   </>,
                   <>
-                    Switch to <Ui>Table</Ui> to read the numbers, or press <Ui>PNG</Ui> to save the chart as an image.
+                    Switch to <Ui>Table</Ui> to read the numbers, or use <Ui>Export</Ui> to save the chart as PNG, SVG or JPG.
                   </>,
                   <>
                     With sensitivity scenarios, <Ui>Scenario</Ui> picks the case to show.
@@ -738,7 +781,6 @@ export const MANUAL: Part[] = [
                   ["Technical comparison", "Technical figures per unit (output, capacity factor, ramping and more), one column per case."],
                   ["Cost comparison", "Annual costs, LCOE and BESS cost breakdown, one column per case."],
                   ["Optimization results", "Key inputs and outputs of the base case, grouped as Run, Input, Output and Cost."],
-                  ["Sensitivity results", "Key outputs of every scenario next to the base case."],
                 ]}
               />
             ),
@@ -782,30 +824,77 @@ export const MANUAL: Part[] = [
       {
         id: "feasibility",
         title: "Feasibility analysis",
-        summary: "NPV, IRR and payback per scenario, from the feasibility workbook.",
+        summary: "NPV, IRR and payback of the BESS, from the feasibility workbook and the cases of a run.",
         topics: [
+          {
+            id: "feasibility-cases",
+            title: "Scenarios from run results",
+            body: (
+              <>
+                <P>
+                  The cases sent from Run results appear at the top, one row each, with their BESS size and NPV, IRR, discounted
+                  payback and benefit-cost ratio. For every case these workbook inputs come from the run:
+                </P>
+                <List
+                  items={[
+                    <>BESS capacity (MWh) and installed PCS power (MW);</>,
+                    <>round-trip efficiency (charge × discharge efficiency);</>,
+                    <>
+                      target CF of each plant (Suralaya 3, Labuan 1, Labuan 2, Cilegon) = the CF its unit reached in the run; plants
+                      not in the run get no extra energy.
+                    </>,
+                  ]}
+                />
+                <P>
+                  <Ui>Show below</Ui> applies a case to the Results, inputs and cash flow further down. <Ui>Clear</Ui> removes the
+                  cases and goes back to the workbook’s own values.
+                </P>
+              </>
+            ),
+          },
+          {
+            id: "feasibility-cf-cap",
+            title: "Extra plant energy credited to the BESS",
+            body: (
+              <>
+                <P>
+                  The workbook credits the BESS with the extra energy the plants sell when their CF rises with the BESS:
+                </P>
+                <Formula>Extra energy = Pmax × (CF with BESS − existing CF) × 8,760 h</Formula>
+                <P>
+                  Left as it is, this ignores the BESS size: a 3.6 MWh battery could be credited with hundreds of thousands of MWh a
+                  year. A BESS cannot enable more extra energy than it absorbs, so the dashboard limits it to the BESS charging energy
+                  per year from the run’s dispatch (without a run: BESS capacity × DoD × operating days, one cycle a day). Each
+                  plant’s CF with BESS is scaled down by the same factor; the workbook’s other formulas are unchanged.
+                </P>
+                <Callout>
+                  The cap is applied while the page calculates; the workbook file itself is not changed.
+                </Callout>
+              </>
+            ),
+          },
           {
             id: "feasibility-results",
             title: "Results",
             body: (
               <>
                 <P>
-                  The page opens the project’s feasibility workbook and recalculates all of its formulas here, so the figures match
-                  Excel. The header of the Results card confirms how many formulas match.
+                  The page opens the project’s feasibility workbook (layout of 16 November 2026; the 30 October layout also works)
+                  and recalculates its formulas here, so the figures match Excel. The header of the Results card shows how many
+                  formulas match; cells linked to another workbook keep the value Excel saved.
                 </P>
                 <Fields
                   rows={[
                     ["Status", "Feasible (NPV > 0), Break-even (NPV ≈ 0) or Not feasible (NPV < 0)."],
                     ["NPV", "Net present value of the BESS cash flows at the discount rate.", "USD"],
-                    ["IRR", "Discount rate at which NPV = 0.", "%"],
+                    ["IRR", "Discount rate at which NPV = 0. “Does not converge” when the cash flows have no IRR.", "%"],
                     ["Discounted payback", "Years until discounted cash flows repay the investment.", "years"],
                     ["Benefit-cost ratio", "Present value of benefits ÷ present value of costs."],
-                    ["Cost of energy (A–E)", "Total cost per kWh delivered.", "USD/kWh"],
                   ]}
                 />
                 <P>
-                  <Ui>Other workbook</Ui> opens a different .xlsx with the same layout. <Ui>Show all summary rows</Ui> lists every
-                  row of the summary sheet.
+                  <Ui>Other workbook</Ui> opens a different .xlsx with one of the two layouts. <Ui>Show all summary rows</Ui> lists
+                  every row of the summary sheet.
                 </P>
               </>
             ),
@@ -816,8 +905,10 @@ export const MANUAL: Part[] = [
             body: (
               <>
                 <P>
-                  Pick a section on the left of <Ui>Inputs</Ui> and type new values; results update at once. Changed values are
-                  highlighted and counted per section. Calculated values are shown read-only next to the inputs they come from.
+                  Pick a section on the left of <Ui>Inputs</Ui> and type new values; results update at once. Sections 1–3 come from
+                  the workbook’s input sheet, S1–S5 from its scenario sheet (implementation mode, BESS functions, target CF and
+                  more). Changed values are highlighted and counted per section. Calculated values are shown read-only next to the
+                  inputs they come from.
                 </P>
                 <P>
                   Reset one value with its reset icon, or all with <Ui>Reset all</Ui>. Changes are kept in this{" "}
@@ -830,6 +921,8 @@ export const MANUAL: Part[] = [
             id: "target-irr",
             title: "Target IRR",
             body: (
+              <>
+              <P>Available for workbooks of the 30 October layout, which have tariff inputs per scenario.</P>
               <Steps
                 items={[
                   <>Enter the IRR you want (the discount rate is filled in by default).</>,
@@ -840,6 +933,7 @@ export const MANUAL: Part[] = [
                   </>,
                 ]}
               />
+              </>
             ),
           },
           {
@@ -847,9 +941,9 @@ export const MANUAL: Part[] = [
             title: "Cash flow",
             body: (
               <P>
-                The chart shows the cumulative net cash flow of each scenario; the year a line crosses zero is the payback year. The
-                table lists the cash flow per year (key rows or all rows) and can be saved with <Ui>CSV</Ui>. Negative values show
-                in brackets.
+                The chart shows the cumulative net cash flow; the year a line crosses zero is the payback year. The table lists the
+                cash flow per year (key rows or all rows) and can be saved with <Ui>CSV</Ui>. Negative values show in brackets; a row
+                repeated per plant carries the plant’s name.
               </P>
             ),
           },
@@ -863,12 +957,16 @@ export const MANUAL: Part[] = [
       {
         id: "settings",
         title: "Settings and saving inputs",
-        summary: "The gear menu: defaults, export, import and restore.",
+        summary: "The Settings menu: defaults, export, import and restore.",
         topics: [
           {
             id: "settings-menu",
             title: "Settings menu",
             body: (
+              <>
+              <P>
+                Open it with <Ui>Settings</Ui> at the bottom of the sidebar.
+              </P>
               <Fields
                 rows={[
                   ["Load project defaults", "Fills every page with the project's reference inputs."],
@@ -879,6 +977,7 @@ export const MANUAL: Part[] = [
                   ["Restore from a past run", "Refills the form with the inputs of a finished run."],
                 ]}
               />
+              </>
             ),
           },
           {
@@ -909,7 +1008,7 @@ export const MANUAL: Part[] = [
                   items={[
                     <>Form inputs: in this browser, until you clear them.</>,
                     <>Runs and results: in the cloud (Supabase), shared by everyone signed in.</>,
-                    <>Feasibility input changes: in this browser only.</>,
+                    <>Feasibility input changes and the cases sent from Run results: in this browser only.</>,
                   ]}
                 />
               </>
@@ -922,7 +1021,8 @@ export const MANUAL: Part[] = [
               <List
                 items={[
                   <>
-                    <Ui>PNG</Ui> on a chart saves it as an image with its title, legend and footer.
+                    <Ui>Export</Ui> on a chart saves it with its title, legend and footer as <Ui>PNG</Ui> (sharp, 2× resolution),{" "}
+                    <Ui>SVG</Ui> (vector, scales without blur) or <Ui>JPG</Ui> (smaller file). The last format used is ticked.
                   </>,
                   <>
                     <Ui>CSV</Ui> on the cash-flow table saves the selected scenario.
@@ -949,44 +1049,15 @@ export const MANUAL: Part[] = [
                 rows={[
                   ["A step badge is amber", "Hover the sidebar item to see what is missing, then fill it in on that page."],
                   ["Run fails at Preparing data", "An input is invalid. The message in Run status names it."],
-                  ["Infeasible", "Limits cannot all be met. Check that minimum outputs, min CF and exact CF are reachable, the joint TML is below DMN, and the unserved-load penalty is set."],
+                  ["Infeasible", "Limits cannot all be met. Check that minimum outputs, min CF and exact CF are reachable, Delivered Pmin is below Pmax, and the unserved-load penalty is set."],
                   ["Time limit · no solution", "Raise the time limit, shorten the period, or loosen the MIP gap."],
-                  ["Unserved load above 0", "Generation is too small for the peak load. Check DMN, EAF and availability, or raise the penalty."],
+                  ["Unserved load above 0", "Generation is too small for the peak load. Check Pmax, EAF and availability, or raise the penalty. The case is marked TNF on Run results."],
+                  ["A case cannot be sent to Feasibility", "It is TNF, or the model built no BESS (0 MWh). The reason shows under its status on Run results."],
+                  ["Feasibility shows a reduced extra energy", "The workbook’s CF increase needs more energy than the BESS absorbs; it is capped. See “Extra plant energy credited to the BESS”."],
                   ["Gurobi is not available", desktop ? "Gurobi is not installed with a license here. Choose HiGHS or SCIP." : "No licensed worker is online. Choose HiGHS or SCIP, or try later."],
                   ...(desktop
                     ? ([["The app does not start", "Restart the computer and try again. If it still fails, send logs\\engine.log (File → Open logs folder)."]] as [string, string][])
                     : ([["Run stays Queued", "The computer for that solver is offline. It starts when the computer comes online, or stop it and pick another solver."]] as [string, string][])),
-                ]}
-              />
-            ),
-          },
-        ],
-      },
-      {
-        id: "glossary",
-        title: "Glossary",
-        summary: "Terms and abbreviations.",
-        topics: [
-          {
-            id: "terms",
-            title: "Terms",
-            body: (
-              <Fields
-                rows={[
-                  ["BESS", "Battery energy storage system."],
-                  ["CF", "Capacity factor: average output ÷ DMN over the period."],
-                  ["DMN", "Daya Mampu Netto, net dependable capacity (Pmax)."],
-                  ["EAF", "Equivalent availability factor: upper limit on CF."],
-                  ["IRR", "Internal rate of return."],
-                  ["LCOE", "Levelized cost of energy."],
-                  ["MIP gap", "Relative distance between the best solution found and the lower bound."],
-                  ["NPV", "Net present value."],
-                  ["O&M", "Operation and maintenance."],
-                  ["PV", "Photovoltaic (solar)."],
-                  ["Rolling horizon", "Solving a long period in shorter, overlapping windows."],
-                  ["SOC", "State of charge of the battery."],
-                  ["TML", "Technical minimum load (Pmin)."],
-                  ["Unserved load", "Load the system cannot supply (load shedding)."],
                 ]}
               />
             ),

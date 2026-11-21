@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Download } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import { DispatchMixChart, typicalDayLabel } from "@/components/dispatch-mix-chart";
-import { Card, EmptyState, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
+import { Button, Card, EmptyState, Notice, PageHeader, Section, Select, Stat } from "@/components/ui";
 import { errorText, type ResultSet, type RunResults } from "@/lib/api";
 import { loadResults, useRunList } from "@/lib/cloud";
+import { canSend, runRtePct, saveSelection, screenRun } from "@/lib/feasibility-selection";
 import { fmtOrDash } from "@/lib/model";
 
 export default function ResultsPage() {
@@ -82,6 +84,7 @@ export default function ResultsPage() {
 
       {base ? (
         <>
+          {current?.data && <ScenarioScreening key={current.data.run_id} data={current.data} />}
           <DispatchMixChart
             runId={runId}
             scenarios={[
@@ -109,7 +112,6 @@ export default function ResultsPage() {
             />
           ) : null}
           <ResultTable table={base.table} typical={typicalDayLabel(base)} />
-          {current?.data && current.data.sensitivity.length > 0 && <SensitivityTable data={current.data} />}
         </>
       ) : (
         <EmptyState
@@ -275,22 +277,59 @@ const SENS_METRICS: [string, string, string][] = [
   ["termination_condition", "Termination condition", ""],
 ];
 
-function SensitivityTable({ data }: { data: RunResults }) {
-  const cols = [{ name: "Base", summary: data.base.summary, error: null as string | null }].concat(
-    data.sensitivity.map((s) => ({
-      name: String(s.meta.name),
-      summary: s.results?.summary ?? {},
-      error: s.results ? null : String(s.meta.error ?? s.meta.termination ?? "failed"),
-    })),
-  );
+// Technical screening of every case. Only technically feasible cases with a BESS can be
+// sent to Feasibility analysis; TNF cases stay here.
+function ScenarioScreening({ data }: { data: RunResults }) {
+  const router = useRouter();
+  const cases = screenRun(data);
+  const sendable = cases.filter(canSend);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(sendable.map((c) => c.name)));
+  const chosen = sendable.filter((c) => picked.has(c.name));
+  const tnf = cases.filter((c) => !c.feasible).length;
+  const toggle = (name: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  const proceed = () => {
+    saveSelection({
+      runId: data.run_id,
+      createdAt: new Date().toISOString(),
+      rtePct: runRtePct(data),
+      cases: chosen.map((c) => ({
+        name: c.name,
+        powerMw: c.powerMw,
+        energyMwh: c.energyMwh as number,
+        unitCf: c.unitCf,
+        chargeMwhPerYear: c.chargeMwhPerYear,
+      })),
+    });
+    router.push("/kelayakan");
+  };
   return (
-    <Card title="Sensitivity results" description="Key outputs per scenario." bodyClassName="p-0">
+    <Card
+      title="Scenario screening"
+      description={
+        tnf
+          ? `${cases.length - tnf} of ${cases.length} cases are technically feasible. TNF cases cannot go on to financial feasibility.`
+          : "Every case is technically feasible. Pick the ones to evaluate financially."
+      }
+      bodyClassName="p-0"
+      aside={
+        <Button size="sm" variant="accent" disabled={!chosen.length} onClick={proceed}>
+          Continue to financial feasibility{chosen.length ? ` (${chosen.length})` : ""}
+          <ArrowRight size={14} aria-hidden />
+        </Button>
+      }
+    >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-label-13">
           <thead className="bg-background-200 text-gray-900">
             <tr>
-              <th className="px-5 py-2 text-left font-medium">Metric</th>
-              {cols.map((c) => (
+              <th className="px-5 py-2 text-left font-medium">Case</th>
+              {cases.map((c) => (
                 <th key={c.name} className="px-5 py-2 text-right font-medium text-gray-1000">
                   {c.name}
                 </th>
@@ -298,20 +337,51 @@ function SensitivityTable({ data }: { data: RunResults }) {
             </tr>
           </thead>
           <tbody>
+            <tr className="border-t border-gray-alpha-400">
+              <td className="px-5 py-2.5 font-medium">Technical status</td>
+              {cases.map((c) => (
+                <td key={c.name} className="px-5 py-2.5 text-right">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-label-12 font-medium ${
+                      c.feasible ? "bg-green-100 text-green-900" : "bg-red-100 text-red-900"
+                    }`}
+                    title={c.reason ?? "Solved; all load served."}
+                  >
+                    {c.feasible ? "Feasible" : "TNF"}
+                  </span>
+                  {c.reason && <span className="mt-1 block text-label-12 text-gray-900">{c.reason}</span>}
+                </td>
+              ))}
+            </tr>
             {SENS_METRICS.map(([key, label, unit]) => (
               <tr key={key} className="border-t border-gray-alpha-400">
                 <td className="px-5 py-2">
                   {label}
                   {unit && <span className="text-gray-900"> [{unit}]</span>}
-                  <code className="block text-[10px] text-gray-900">{key}</code>
                 </td>
-                {cols.map((c) => (
-                  <td key={c.name} className="px-5 py-2 text-right tabular-nums">
-                    {c.error ? <span className="text-red-900">{c.error}</span> : key === "termination_condition" ? String(c.summary[key] ?? "—") : fmtOrDash(c.summary[key])}
+                {cases.map((c) => (
+                  <td key={c.name} className={`px-5 py-2 text-right tabular-nums ${c.feasible ? "" : "text-gray-700"}`}>
+                    {key === "termination_condition" ? String(c.summary[key] ?? "—") : fmtOrDash(c.summary[key])}
                   </td>
                 ))}
               </tr>
             ))}
+            <tr className="border-t border-gray-alpha-400 bg-background-200">
+              <td className="px-5 py-2.5 font-medium">Send to financial feasibility</td>
+              {cases.map((c) => (
+                <td key={c.name} className="px-5 py-2.5 text-right">
+                  <input
+                    type="checkbox"
+                    aria-label={`Send ${c.name} to financial feasibility`}
+                    title={canSend(c) ? undefined : (c.reason ?? "Not available")}
+                    className="size-4 accent-blue-700 disabled:cursor-not-allowed"
+                    disabled={!canSend(c)}
+                    checked={canSend(c) && picked.has(c.name)}
+                    onChange={() => toggle(c.name)}
+                  />
+                </td>
+              ))}
+            </tr>
           </tbody>
         </table>
       </div>

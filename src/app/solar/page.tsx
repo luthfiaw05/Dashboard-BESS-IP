@@ -18,8 +18,8 @@ export default function SolarPage() {
   return (
     <>
       <PageHeader
-        crumb="Solar PV"
-        title="Solar PV"
+        crumb="Solar PV Data"
+        title="Solar PV Data"
         description="Optional solar PV unit and its availability profile."
       />
 

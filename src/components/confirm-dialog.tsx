@@ -37,14 +37,14 @@ export function ConfirmDialog({
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-gray-1000/40 p-4" onMouseDown={onCancel}>
+    <div className="animate-fade fixed inset-0 z-50 grid place-items-center bg-gray-1000/40 p-4" onMouseDown={onCancel}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-lg bg-background-100 p-5 shadow-modal"
+        className="animate-dialog w-full max-w-sm rounded-lg bg-background-100 p-5 shadow-modal"
       >
         <div className="flex items-start gap-3">
           {danger && (

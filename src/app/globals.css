@@ -177,12 +177,154 @@ input[type="number"]::-webkit-outer-spin-button {
   box-shadow: var(--shadow-focus);
 }
 
+/* ---------------------------------------------------------------- motion
+   One small set used everywhere: short (120–200 ms), ease-out on enter, only transform and
+   opacity (no layout jank), and nothing for people who ask the system for less motion. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Press feedback: anything clickable dips slightly while held. Unlayered, so it also
+   reaches buttons that set their own transition (color) via Tailwind. */
+button:not(:disabled),
+a[href],
+[role="button"],
+[role="radio"],
+[role="tab"],
+label.cursor-pointer {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+button:not(:disabled):active,
+a[href]:active,
+[role="button"]:active,
+[role="radio"]:active,
+[role="tab"]:active,
+label.cursor-pointer:active {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+/* Wide rows (sidebar links, full-width segmented items) dip less, so they don't look squeezed. */
+nav a[href]:active,
+.w-full:is(button, a):active {
+  transform: scale(0.985);
+}
+
+/* Menus, popovers and dialogs grow from where they open. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.animate-pop {
+  animation: pop-in 160ms var(--ease-out);
+  transform-origin: top right;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.animate-fade {
+  animation: fade-in 160ms var(--ease-out);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+.animate-dialog {
+  animation: dialog-in 200ms var(--ease-out);
+}
+
+/* Page content on navigation. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.animate-page {
+  animation: page-in 220ms var(--ease-out);
+}
+
+/* Run progress: moving stripes on the bar while working, a soft halo on the active step,
+   and a small pop when a step (or the whole run) completes. */
+.progress-stripes {
+  background-image: linear-gradient(
+    135deg,
+    rgb(255 255 255 / 0.22) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgb(255 255 255 / 0.22) 50%,
+    rgb(255 255 255 / 0.22) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 18px 18px;
+  animation: progress-stripes 900ms linear infinite;
+}
+@keyframes progress-stripes {
+  to {
+    background-position: 18px 0;
+  }
+}
+.step-halo {
+  animation: step-halo 1.6s var(--ease-out) infinite;
+}
+@keyframes step-halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.step-pop {
+  animation: step-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes step-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Card body collapse: grid rows 1fr ↔ 0fr animates the real height. */
+.collapse-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 220ms var(--ease-in-out), opacity 180ms var(--ease-out);
+}
+.collapse-body[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.collapse-body > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  button:active,
+  a[href]:active,
+  [role="button"]:active,
+  [role="radio"]:active,
+  [role="tab"]:active,
+  label.cursor-pointer:active {
+    transform: none !important;
   }
 }
 
@@ -212,9 +354,58 @@ body,
   background: var(--color-blue-800);
 }
 
+/* Scrollable but without a visible bar (sidebar nav). Unlayered like the rule above. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Custom cursors in PLN tosca (#00a0ae) with a white outline so they stay visible
+   on teal and dark areas. Text fields keep the system I-beam. Unlayered, so these
+   override Tailwind's cursor-pointer utility. */
+html,
+body {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 2 L3 19 L7.5 14.8 L10.4 21.4 L13.3 20.1 L10.5 13.6 L16.6 13.6 Z' fill='%2300a0ae' stroke='white' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+      3 2,
+    auto;
+}
+a[href],
+button:not(:disabled),
+summary,
+label[for],
+select,
+[role="button"],
+[role="radio"],
+[role="tab"],
+[role="menuitem"],
+.cursor-pointer {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M9 2.5 C9 1.7 10.6 1.7 10.6 2.5 L10.6 10 L11 6.6 C11 5.8 12.6 5.8 12.6 6.6 L12.6 10.2 L13 7.4 C13 6.6 14.6 6.6 14.6 7.4 L14.6 10.6 L15 8.6 C15 7.8 16.6 7.8 16.6 8.6 L16.6 15 C16.6 18.6 14.6 21.5 11.4 21.5 C8.8 21.5 7.6 20.2 6.2 18 L3.4 13.4 C2.9 12.6 4.1 11.6 4.9 12.4 L7.4 14.8 L9 14.8 Z' fill='%2300a0ae' stroke='white' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+      9 2,
+    pointer;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea {
+  cursor: text;
+}
+
 /* Page title bar (PageHeader): frozen at the top on desktop, aligned with the
    content column. The negative top margin cancels the page's top padding so the
    bar covers content scrolling under it. On mobile the nav bar is already sticky. */
+/* Smooth scrolling (components/smooth-scroll.tsx): the frame stays put while the content
+   column glides; sticky bars are held in place by script instead of CSS. */
+.has-smooth .app-frame {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.has-smooth .page-header,
+.has-smooth [data-sticky] {
+  position: relative !important;
+  top: auto !important;
+  will-change: transform;
+}
 .page-header {
   margin-top: -2rem;
   padding-top: 2rem;

@@ -7,12 +7,9 @@
 
 export type Num = number | null;
 
-export const OPTIMIZATION_MODES = [
-  { value: "full_horizon_bess_sizing", label: "Full horizon · optimize BESS size" },
-  { value: "rolling_horizon_fixed_bess", label: "Rolling horizon · fixed BESS size" },
-  { value: "full_horizon_no_bess_mip_start", label: "Full horizon · no-BESS warm start first" },
-] as const;
-export type OptimizationMode = (typeof OPTIMIZATION_MODES)[number]["value"];
+// The dashboard always optimizes BESS capacity over the full horizon.
+export const OPTIMIZATION_MODE = "full_horizon_bess_sizing";
+export type OptimizationMode = typeof OPTIMIZATION_MODE;
 
 export type GeneratorRow = {
   cost_coefficient_source?: "manual" | "fit_from_points" | "input_points";
@@ -51,7 +48,7 @@ export type Form = {
   schema_version?: number;
   model_version?: string;
   annualization_factor?: number | null;
-  optimization_mode: "" | OptimizationMode;
+  optimization_mode: OptimizationMode;
   load: {
     source: "" | "project" | "upload";
     project_path: string;
@@ -156,7 +153,7 @@ export const EMPTY_GENERATOR: GeneratorRow = {
 };
 
 export const EMPTY_FORM: Form = {
-  optimization_mode: "",
+  optimization_mode: OPTIMIZATION_MODE,
   load: {
     source: "",
     project_path: "",
@@ -317,7 +314,7 @@ export function toPayload(form: Form) {
     schema_version: 2,
     model_version: "share_03",
     annualization_factor: annualizationFactor(form),
-    optimization_mode: form.optimization_mode,
+    optimization_mode: OPTIMIZATION_MODE,
     // Empty delimiter = the backend detects it from the load file.
     load: { ...form.load, delimiter: "" },
     generators: form.generators,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2, Upload } from "lucide-react";
+import { Gauge, Plus, Trash2, Upload } from "lucide-react";
 import { useAppState } from "@/components/app-state";
 import {
   Button,
@@ -16,6 +16,7 @@ import {
   SubLabel,
   TemplatePicker,
 } from "@/components/ui";
+import { CostCurveChart } from "@/components/cost-curve-chart";
 import { api, errorText } from "@/lib/api";
 import { EMPTY_GENERATOR, fmt, type CurvePoint, type GeneratorRow, type Num } from "@/lib/model";
 import { applyCurves, applyGenerators, parseCurvesCsv, parseGeneratorsCsv, useTemplates } from "@/lib/templates";
@@ -71,8 +72,8 @@ export default function GeneratorsPage() {
   return (
     <>
       <PageHeader
-        crumb="Generators"
-        title="Generators & costs"
+        crumb="Generator Data"
+        title="Generator Data"
         description="Operating limits and generation cost of each unit."
       />
       {error && <Notice tone="error">{error}</Notice>}
@@ -108,7 +109,7 @@ export default function GeneratorsPage() {
       {form.generators.length === 0 ? (
         <EmptyState title="No generator units yet">Load a template from the model files above, or add units manually.</EmptyState>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="flex flex-col gap-6">
           {form.generators.map((g, i) => (
             <GeneratorCard
               key={i}
@@ -117,6 +118,7 @@ export default function GeneratorsPage() {
               segments={form.solver.piecewise_segments ?? 15}
               onChange={(patch) => setRow(i, patch)}
               onRemove={() => update((f) => ({ ...f, generators: f.generators.filter((_, j) => j !== i) }))}
+              updateCurves={(fn) => update((f) => ({ ...f, cost_curves: fn(f.cost_curves) }))}
             />
           ))}
         </div>
@@ -124,7 +126,7 @@ export default function GeneratorsPage() {
 
       <Card
         title="Marginal cost points"
-        description="Cost points used by units with the Fitted or Piecewise cost method."
+        description="All units' points in one table, for import and bulk edits. Each unit card shows and edits its own points."
         source={form.sources.curves}
         aside={
           <>
@@ -225,20 +227,40 @@ function GeneratorCard({
   segments,
   onChange,
   onRemove,
+  updateCurves,
 }: {
   g: GeneratorRow;
   points: CurvePoint[];
   segments: number;
   onChange: (patch: Partial<GeneratorRow>) => void;
   onRemove: () => void;
+  updateCurves: (fn: (curves: CurvePoint[]) => CurvePoint[]) => void;
 }) {
   const off = !g.active;
   const method = costMethod(g);
+  const id = g.id.trim();
+  const fit = useFit(method === "fit" ? id : "", points);
   const num = (label: string, key: keyof GeneratorRow, unit: string, min?: number) => (
     <Field label={label} param={key} unit={unit}>
       <NumInput value={g[key] as Num} min={min} onChange={(v) => onChange({ [key]: v })} />
     </Field>
   );
+
+  // The cost the model will use, as marginal cost ($/MWh) against output (MW).
+  const own = ownPoints(id, points);
+  const quad = (a: Num, b: Num) => (typeof a === "number" && typeof b === "number" ? (p: number) => 2 * a * p + b : null);
+  const curve =
+    method === "points"
+      ? own.length
+        ? (p: number) => interpClamped(p, own)
+        : null
+      : method === "fit"
+        ? fit.fit
+          ? quad(fit.fit.alpha, fit.fit.beta)
+          : null
+        : method === "manual"
+          ? quad(g.alpha_cost_per_mw2h, g.beta_cost_per_mwh)
+          : null;
 
   return (
     <section className="overflow-hidden rounded-md border border-gray-alpha-400 bg-background-100">
@@ -251,91 +273,209 @@ function GeneratorCard({
           value={g.id}
           onChange={(e) => onChange({ id: e.target.value })}
         />
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-label-13" title="active">
-          <input type="checkbox" className="size-4 accent-blue-700" checked={g.active} onChange={(e) => onChange({ active: e.target.checked })} />
-          Active
-        </label>
         <IconRemove label={`Delete ${g.id || "unit"}`} onClick={onRemove} />
       </div>
-      <div className={`grid sm:grid-cols-2 ${off ? "opacity-55" : ""}`}>
-        <div className="flex flex-col gap-4 p-5 sm:border-r sm:border-gray-alpha-400">
+      <div className={`flex flex-col divide-y divide-gray-alpha-400 ${off ? "[&>*:not(:first-child)]:opacity-55" : ""}`}>
+        <div className="flex flex-col gap-4 p-5">
           <SubLabel>Technical</SubLabel>
-          <Field label="Initial status" param="initial_status">
-            <Segmented
-              full
-              ariaLabel="Initial status"
-              value={g.initial_status}
-              options={[
-                { value: "Optimize", label: "Free", title: "Optimized by model" },
-                { value: "On", label: "ON" },
-                { value: "Off", label: "OFF" },
-              ]}
-              onChange={(v) => onChange({ initial_status: v })}
-            />
-          </Field>
-          {num("DMN · maximum output", "p_max_mw", "MW", 0)}
-          <Field
-            label="TML · minimum output while ON"
-            param="p_min_mw"
-            unit="MW"
-            help={
-              typeof g.p_min_mw === "number" && typeof g.p_max_mw === "number" && g.p_max_mw > 0
-                ? `${fmt((100 * g.p_min_mw) / g.p_max_mw)} % of DMN`
-                : undefined
-            }
-          >
-            <NumInput value={g.p_min_mw} min={0} max={g.p_max_mw ?? undefined} onChange={(v) => onChange({ p_min_mw: v })} />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Status: is the unit part of the run at all. Initial status: its state at the first time step. */}
+            <Field label="Status" param="active" help={off ? "Unit is left out of the run." : undefined}>
+              <Segmented
+                full
+                ariaLabel="Status"
+                value={g.active ? "on" : "off"}
+                options={[
+                  { value: "on", label: "On", title: "Unit is included in the run" },
+                  { value: "off", label: "Off", title: "Unit is left out of the run" },
+                ]}
+                onChange={(v) => onChange({ active: v === "on" })}
+              />
+            </Field>
+            <Field label="Initial status" param="initial_status">
+              <Segmented
+                full
+                ariaLabel="Initial status"
+                value={g.initial_status}
+                options={[
+                  { value: "Optimize", label: "Optimized", title: "The model decides whether the unit starts ON or OFF" },
+                  { value: "On", label: "On" },
+                  { value: "Off", label: "Off" },
+                ]}
+                onChange={(v) => onChange({ initial_status: v })}
+              />
+            </Field>
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            <Field label={<>P<sub>max</sub></>} param="p_max_mw" hint="Maximum output power that can be delivered" unit="MW">
+              <NumInput value={g.p_max_mw} min={0} onChange={(v) => onChange({ p_max_mw: v })} />
+            </Field>
+            <Field
+              label={<>P<sub>min</sub></>}
+              param="p_min_mw"
+              hint="Minimum produced power"
+              unit="MW"
+              help={
+                typeof g.p_min_mw === "number" && typeof g.p_max_mw === "number" && g.p_max_mw > 0
+                  ? `${fmt((100 * g.p_min_mw) / g.p_max_mw)} % of Pmax`
+                  : undefined
+              }
+            >
+              <NumInput value={g.p_min_mw} min={0} max={g.p_max_mw ?? undefined} onChange={(v) => onChange({ p_min_mw: v })} />
+            </Field>
             {num("Ramp up", "ramp_up_mw_per_min", "MW/m", 0)}
             {num("Ramp down", "ramp_down_mw_per_min", "MW/m", 0)}
             {num("Min UP", "min_up_time_hours", "hours", 0)}
             {num("Min DOWN", "min_down_time_hours", "hours", 0)}
           </div>
         </div>
-        <div className="flex flex-col gap-4 border-t border-gray-alpha-400 p-5 sm:border-t-0">
+
+        <div className="flex flex-col gap-4 p-5">
           <SubLabel>Commercial</SubLabel>
-          <Field label="Cost method" param="cost_type · cost_coefficient_source">
-            <Segmented
-              full
-              ariaLabel="Cost method"
-              value={method}
-              options={[
-                { value: "manual", label: "Manual", title: "Quadratic cost with α, β, γ entered here" },
-                { value: "fit", label: "Fitted", title: "Quadratic cost; the model fits α, β, γ to the marginal cost points" },
-                { value: "points", label: "Piecewise", title: "The model uses the marginal cost points directly" },
-              ]}
-              onChange={(v) => onChange(COST_METHODS[v])}
-            />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-4">
+              <Field label="Cost method" param="cost_type · cost_coefficient_source">
+                <Segmented
+                  full
+                  ariaLabel="Cost method"
+                  value={method}
+                  options={[
+                    { value: "manual", label: "Manual", title: "Quadratic cost with α, β, γ entered here" },
+                    { value: "fit", label: "Fitted", title: "Quadratic cost; the model fits α, β, γ to the marginal cost points" },
+                    { value: "points", label: "Piecewise", title: "The model uses the marginal cost points directly" },
+                  ]}
+                  onChange={(v) => onChange(COST_METHODS[v])}
+                />
+              </Field>
+              {method === "manual" && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="α · quadratic" unit="$/MW²h" param="alpha_cost_per_mw2h">
+                    <NumInput value={g.alpha_cost_per_mw2h} onChange={(v) => onChange({ alpha_cost_per_mw2h: v })} />
+                  </Field>
+                  <Field label="β · linear" unit="$/MWh" param="beta_cost_per_mwh">
+                    <NumInput value={g.beta_cost_per_mwh} onChange={(v) => onChange({ beta_cost_per_mwh: v })} />
+                  </Field>
+                  <Field label="γ · no-load cost" unit="$/h" param="gamma_cost_per_h">
+                    <NumInput value={g.gamma_cost_per_h} onChange={(v) => onChange({ gamma_cost_per_h: v })} />
+                  </Field>
+                </div>
+              )}
+              {method === "fit" && <FittedCoefficients id={id} count={own.length} state={fit} />}
+              {(method === "fit" || method === "points") && (
+                <UnitPointsTable id={id} points={points} updateCurves={updateCurves} />
+              )}
+              <p className="text-label-12 text-gray-900">
+                {method === "points"
+                  ? own.length === 0
+                    ? `Add marginal cost points for ${id || "this unit"} above.`
+                    : own.length === 1
+                      ? "One point: the model uses it as a constant marginal cost; α, β, γ are not used."
+                      : "The model joins these points with straight lines and keeps the end values flat outside them; α, β, γ are not used."
+                  : method
+                    ? `The model linearizes this quadratic cost into ${segments} segments.`
+                    : "Choose how this unit's generation cost is given."}
+              </p>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-label-13 font-medium">Marginal cost curve</p>
+              <CostCurveChart
+                pMin={g.p_min_mw}
+                pMax={g.p_max_mw}
+                points={own.map((p) => ({ x: p.loading_mw, y: p.marginal_cost_usd_per_mwh }))}
+                curve={curve}
+                emptyText={
+                  !method
+                    ? "Choose a cost method to see the curve."
+                    : method === "manual"
+                      ? "Enter Pmax, α and β to see the curve."
+                      : "Enter Pmax and marginal cost points to see the curve."
+                }
+              />
+              <p className="text-label-12 text-gray-900">
+                Line: cost used by the model. Dots: marginal cost points. Shaded: P<sub>min</sub>–P<sub>max</sub>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <OperationalLimits g={g} onChange={onChange} />
+
+      </div>
+    </section>
+  );
+}
+
+// Operational: limits on the unit's average output over the run (CF min, EAF max). Easy to
+// overlook, so it is a tinted panel with a status pill and a 0–100 % bar of the allowed range.
+function OperationalLimits({ g, onChange }: { g: GeneratorRow; onChange: (patch: Partial<GeneratorRow>) => void }) {
+  const lo = typeof g.capacity_factor_min_pct === "number" ? g.capacity_factor_min_pct : null;
+  const hi = typeof g.capacity_factor_max_pct === "number" ? g.capacity_factor_max_pct : null;
+  const invalid = lo !== null && hi !== null && lo > hi;
+  const set = lo !== null || hi !== null;
+  const clamp = (v: number) => Math.min(100, Math.max(0, v));
+  const from = clamp(lo ?? 0);
+  const to = clamp(hi ?? 100);
+  const status = invalid
+    ? { text: "Min is above max", tone: "bg-red-100 text-red-900" }
+    : set
+      ? { text: `CF ${lo ?? 0}–${hi ?? 100} %`, tone: "bg-blue-100 text-blue-900" }
+      : { text: "No limits set", tone: "bg-amber-100 text-amber-900" };
+
+  return (
+    <div className="p-5">
+      <div className="flex flex-col gap-4 rounded-md bg-blue-100/60 p-4 shadow-[inset_3px_0_0_var(--color-blue-700)]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-background-100">
+              <Gauge size={16} aria-hidden />
+            </span>
+            <div>
+              <p className="text-label-14 font-semibold text-gray-1000">Operational limits</p>
+              <p className="mt-0.5 max-w-xl text-copy-13 text-gray-900">
+                How much this unit must and may produce on average over the run, as a share of P<sub>max</sub>. Leave
+                empty for no limit.
+              </p>
+            </div>
+          </div>
+          <span className={`rounded-full px-2.5 py-1 text-label-12 font-medium tabular-nums ${status.tone}`}>{status.text}</span>
+        </div>
+
+        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+          <Field
+            label="Capacity factor (min)"
+            param="capacity_factor_min_pct"
+            hint="Lowest average output over the run: the unit must produce at least this share of Pmax"
+            unit="%"
+          >
+            <NumInput value={g.capacity_factor_min_pct} min={0} max={100} onChange={(v) => onChange({ capacity_factor_min_pct: v })} />
           </Field>
-          {method === "points" ? (
-            <PiecewisePoints id={g.id.trim()} points={points} />
-          ) : method === "fit" ? (
-            <FittedCoefficients id={g.id.trim()} points={points} />
-          ) : (
-            <>
-              <Field label="α · quadratic" unit="$/MW²h" param="alpha_cost_per_mw2h">
-                <NumInput value={g.alpha_cost_per_mw2h} disabled={!g.cost_type} onChange={(v) => onChange({ alpha_cost_per_mw2h: v })} />
-              </Field>
-              <Field label="β · linear" unit="$/MWh" param="beta_cost_per_mwh">
-                <NumInput value={g.beta_cost_per_mwh} disabled={!g.cost_type} onChange={(v) => onChange({ beta_cost_per_mwh: v })} />
-              </Field>
-              <Field label="γ · no-load cost" unit="$/h" param="gamma_cost_per_h">
-                <NumInput value={g.gamma_cost_per_h} disabled={!g.cost_type} onChange={(v) => onChange({ gamma_cost_per_h: v })} />
-              </Field>
-            </>
-          )}
-          {method !== "points" && method !== "" && (
-            <p className="-mt-1 text-label-12 text-gray-900">The model linearizes this quadratic cost into {segments} segments.</p>
-          )}
-          {/* items-end: the inputs line up even when a label wraps to two lines. */}
-          <div className="grid grid-cols-2 items-end gap-3">
-            {num("Capacity factor (min)", "capacity_factor_min_pct", "%", 0)}
-            {num("EAF (max)", "capacity_factor_max_pct", "%", 0)}
+          <Field
+            label="EAF (max)"
+            param="capacity_factor_max_pct"
+            hint="Equivalent availability factor: highest average output over the run, after outages and derating"
+            unit="%"
+          >
+            <NumInput value={g.capacity_factor_max_pct} min={0} max={100} onChange={(v) => onChange({ capacity_factor_max_pct: v })} />
+          </Field>
+          {/* Allowed CF range on a 0–100 % scale. */}
+          <div className="flex flex-col gap-1.5 pb-1" aria-hidden>
+            <div className="relative h-2.5 rounded-full bg-gray-alpha-200">
+              {!invalid && (
+                <div
+                  className="absolute inset-y-0 rounded-full bg-blue-700 transition-[left,width] duration-300"
+                  style={{ left: `${from}%`, width: `${Math.max(0, to - from)}%`, opacity: set ? 1 : 0.25 }}
+                />
+              )}
+            </div>
+            <div className="flex justify-between text-label-12 text-gray-900 tabular-nums">
+              <span>0 %</span>
+              <span>Allowed capacity factor</span>
+              <span>100 %</span>
+            </div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -367,18 +507,102 @@ function NumCell({ value, onChange, label }: { value: Num; onChange: (v: Num) =>
   );
 }
 
-// Coefficients computed by the model's fit_quadratic_coefficients_from_marginal_cost().
-function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }) {
-  const own = points
-    .filter((p) => p.generator_id.trim() === id && p.loading_mw !== null && p.marginal_cost_usd_per_mwh !== null)
-    .map((p) => ({ loading_mw: p.loading_mw as number, marginal_cost_usd_per_mwh: p.marginal_cost_usd_per_mwh as number }));
-  const key = JSON.stringify(own);
-  const [state, setState] = useState<{ key: string; fit: { alpha: number; beta: number; gamma: number } | null; error: string | null }>({
-    key: "",
-    fit: null,
-    error: null,
-  });
+type OwnPoint = { loading_mw: number; marginal_cost_usd_per_mwh: number };
 
+// This unit's complete marginal cost points, sorted by loading.
+function ownPoints(id: string, points: CurvePoint[]): OwnPoint[] {
+  return points
+    .filter((p) => id && p.generator_id.trim() === id && typeof p.loading_mw === "number" && typeof p.marginal_cost_usd_per_mwh === "number")
+    .map((p) => ({ loading_mw: p.loading_mw as number, marginal_cost_usd_per_mwh: p.marginal_cost_usd_per_mwh as number }))
+    .sort((a, b) => a.loading_mw - b.loading_mw);
+}
+
+// Same as the engine (costs.py, np.interp): straight lines between points, end values held flat.
+function interpClamped(p: number, own: OwnPoint[]) {
+  if (p <= own[0].loading_mw) return own[0].marginal_cost_usd_per_mwh;
+  for (let i = 1; i < own.length; i++) {
+    const a = own[i - 1];
+    const b = own[i];
+    if (p <= b.loading_mw) {
+      const span = b.loading_mw - a.loading_mw;
+      return span > 0 ? a.marginal_cost_usd_per_mwh + ((p - a.loading_mw) / span) * (b.marginal_cost_usd_per_mwh - a.marginal_cost_usd_per_mwh) : b.marginal_cost_usd_per_mwh;
+    }
+  }
+  return own[own.length - 1].marginal_cost_usd_per_mwh;
+}
+
+// Editable marginal cost points of one unit (rows of the shared table below, filtered by unit name).
+function UnitPointsTable({
+  id,
+  points,
+  updateCurves,
+}: {
+  id: string;
+  points: CurvePoint[];
+  updateCurves: (fn: (curves: CurvePoint[]) => CurvePoint[]) => void;
+}) {
+  const rows = points.map((p, i) => ({ p, i })).filter(({ p }) => id && p.generator_id.trim() === id);
+  const set = (i: number, patch: Partial<CurvePoint>) => updateCurves((c) => c.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-label-13 font-medium">Marginal cost points</p>
+        <Button
+          size="sm"
+          disabled={!id}
+          onClick={() => updateCurves((c) => [...c, { generator_id: id, loading_mw: null, marginal_cost_usd_per_mwh: null }])}
+        >
+          <Plus size={14} aria-hidden />
+          Add point
+        </Button>
+      </div>
+      <div className="max-h-64 overflow-y-auto rounded-sm shadow-border">
+        <table className="w-full text-label-13">
+          <thead className="sticky top-0 bg-background-200 text-gray-900">
+            <tr>
+              <th className="px-3 py-1.5 text-left font-medium" title="loading_mw">
+                Output <span className="font-normal text-gray-700">MW</span>
+              </th>
+              <th className="px-3 py-1.5 text-left font-medium" title="marginal_cost_usd_per_mwh">
+                Marginal cost <span className="font-normal text-gray-700">$/MWh</span>
+              </th>
+              <th aria-label="Delete" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-3 py-4 text-center text-copy-13 text-gray-900">
+                  {id ? "No points for this unit yet." : "Name the unit first."}
+                </td>
+              </tr>
+            )}
+            {rows.map(({ p, i }) => (
+              <tr key={i} className="border-t border-gray-alpha-400">
+                <td className="px-1 py-0.5">
+                  <NumCell value={p.loading_mw} label="loading_mw" onChange={(v) => set(i, { loading_mw: v })} />
+                </td>
+                <td className="px-1 py-0.5">
+                  <NumCell value={p.marginal_cost_usd_per_mwh} label="marginal_cost_usd_per_mwh" onChange={(v) => set(i, { marginal_cost_usd_per_mwh: v })} />
+                </td>
+                <td className="w-10 px-1 py-0.5 text-right">
+                  <IconRemove label="Delete point" onClick={() => updateCurves((c) => c.filter((_, j) => j !== i))} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+type FitState = { fit: { alpha: number; beta: number; gamma: number } | null; error: string | null };
+
+// Coefficients computed by the model's fit_quadratic_coefficients_from_marginal_cost().
+function useFit(id: string, points: CurvePoint[]): FitState {
+  const key = JSON.stringify(ownPoints(id, points));
+  const [state, setState] = useState<FitState & { key: string }>({ key: "", fit: null, error: null });
   useEffect(() => {
     if (!id || key === "[]") return;
     let cancelled = false;
@@ -390,9 +614,10 @@ function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }
       cancelled = true;
     };
   }, [id, key]);
+  return state.key === key ? state : { fit: null, error: null };
+}
 
-  const current = state.key === key;
-  const fit = current ? state.fit : null;
+function FittedCoefficients({ id, count, state }: { id: string; count: number; state: FitState }) {
   const rows = [
     ["α · quadratic", "$/MW²h", "alpha"],
     ["β · linear", "$/MWh", "beta"],
@@ -400,52 +625,21 @@ function FittedCoefficients({ id, points }: { id: string; points: CurvePoint[] }
   ] as const;
   return (
     <>
-      {rows.map(([label, unit, k]) => (
-        <Field key={k} label={label} unit={unit}>
-          <span className="flex h-8 w-full items-center bg-background-200 px-2.5 text-label-13 tabular-nums text-gray-1000">
-            {fit ? Number(fit[k].toPrecision(6)).toString() : "—"}
-          </span>
-        </Field>
-      ))}
-      <p className="-mt-1 text-label-12 text-gray-900">
-        {own.length === 0
-          ? `No marginal cost points yet for ${id || "this unit"}.`
-          : current && state.error
-            ? state.error
-            : `Fitted by model from ${own.length} marginal cost point${own.length > 1 ? "s" : ""}; manual α, β, γ are ignored.`}
-      </p>
-    </>
-  );
-}
-
-// Piecewise method: the engine uses this unit's marginal cost points as they are.
-function PiecewisePoints({ id, points }: { id: string; points: CurvePoint[] }) {
-  const own = points
-    .filter((p) => p.generator_id.trim() === id && p.loading_mw !== null && p.marginal_cost_usd_per_mwh !== null)
-    .sort((a, b) => (a.loading_mw as number) - (b.loading_mw as number));
-  const loads = own.map((p) => p.loading_mw as number);
-  const costs = own.map((p) => p.marginal_cost_usd_per_mwh as number);
-  const facts = [
-    ["Marginal cost points", own.length ? String(own.length) : "—"],
-    ["Loading range", own.length ? `${fmt(Math.min(...loads))} – ${fmt(Math.max(...loads))} MW` : "—"],
-    ["Marginal cost range", own.length ? `${fmt(Math.min(...costs))} – ${fmt(Math.max(...costs))} $/MWh` : "—"],
-  ];
-  return (
-    <>
-      <dl className="flex flex-col divide-y divide-gray-alpha-400 rounded-sm shadow-border">
-        {facts.map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between gap-3 px-2.5 py-1.5 text-label-13">
-            <dt className="text-gray-900">{label}</dt>
-            <dd className="font-medium tabular-nums text-gray-1000">{value}</dd>
-          </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {rows.map(([label, unit, k]) => (
+          <Field key={k} label={label} unit={unit}>
+            <span className="flex h-8 w-full items-center bg-background-200 px-2.5 text-label-13 tabular-nums text-gray-1000">
+              {state.fit ? Number(state.fit[k].toPrecision(6)).toString() : "—"}
+            </span>
+          </Field>
         ))}
-      </dl>
+      </div>
       <p className="-mt-1 text-label-12 text-gray-900">
-        {own.length === 0
-          ? `Add marginal cost points for ${id || "this unit"} in the table below.`
-          : own.length === 1
-            ? "One point: the model uses it as a constant marginal cost; α, β, γ are not used."
-            : "The model uses these points directly as the cost curve; α, β, γ are not used."}
+        {count === 0
+          ? `No marginal cost points yet for ${id || "this unit"}.`
+          : state.error
+            ? state.error
+            : `Fitted by model from ${count} marginal cost point${count > 1 ? "s" : ""}; manual α, β, γ are ignored.`}
       </p>
     </>
   );
