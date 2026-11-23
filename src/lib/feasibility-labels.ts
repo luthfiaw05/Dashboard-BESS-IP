@@ -322,6 +322,7 @@ const LABELS: Record<string, string> = {
   "fungsi bess – smoothing": "BESS function – smoothing",
   "fungsi bess – black start": "BESS function – black start",
   "lcos/capacity charge load shifting": "Load shifting LCOS/capacity charge",
+  "lcos bess": "BESS LCOS",
   "hasil analisis kelayakan (skenario terpilih)": "Feasibility results (selected scenario)",
   "lcos bess per komponen (skenario terpilih)": "BESS LCOS by component (selected scenario)",
   "komponen capex bess": "BESS CAPEX component",

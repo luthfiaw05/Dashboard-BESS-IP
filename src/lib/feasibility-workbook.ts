@@ -307,9 +307,32 @@ export function irrOf(model: FeasibilityModel, scenario: Scenario): number {
   return typeof v === "number" ? v : Number.NEGATIVE_INFINITY;
 }
 
-// Tariff `addr` at which the scenario reaches IRR = `target` (a fraction, 0.12 = 12 %).
+// Tariff or LCOS `addr` at which the scenario reaches IRR = `target` (a fraction, 0.12 = 12 %):
+// where the NPV at the target rate is zero, as the workbook's own Target-IRR macro does.
 export function tariffForIrr(model: FeasibilityModel, scenario: Scenario, addr: string, target: number): number | null {
+  const cash = yearRows(model, scenario.sheet).find((r) => /^net cashflow$/i.test(r.label));
+  if (cash) return solveInput(model, addr, () => npvAt(model, scenario, cash.row, target), 0, 1e-6);
   return solveInput(model, addr, () => irrOf(model, scenario), target, 1e-10);
+}
+
+// The price a target IRR is solved on. 30 Oct layout: the scenario's "TARIF …" rows.
+// 16 Nov layout: the BESS LCOS (USD/kWh) of the run sheet (cell "LCOS BESS", D48), which
+// 1b_Skenario adds to the plants' HPP (HPP BESS, D80 and D110): the price of the extra energy.
+export function serviceTariffs(model: FeasibilityModel, scenario: Scenario): Tariff[] {
+  if (model.layout !== "v2") return scenario.tariffs;
+  const run = [...model.data.keys()].find((s) => /^5_RUN/i.test(s));
+  if (!run) return [];
+  for (const r of rowsOf(model.data, run))
+    if (/^lcos bess$/i.test(text(model.data.get(run)?.get(`A${r}`)?.value ?? null)) && !model.data.get(run)?.get(`D${r}`)?.formula)
+      return [{ addr: `${run}!D${r}`, label: "LCOS BESS", unit: text(model.data.get(run)?.get(`C${r}`)?.value ?? null) || "USD/kWh" }];
+  return [];
+}
+
+// NPV of the scenario's net cash flow at `rate`, year 0 undiscounted (Excel: NPV(r, year 1…) + year 0).
+// Zero exactly when the IRR equals `rate`, and defined even where Excel's IRR does not converge.
+function npvAt(model: FeasibilityModel, scenario: Scenario, row: number, rate: number): number {
+  const years = model.yearColumns.years;
+  return yearValues(model, scenario.sheet, row).reduce<number>((sum, v, i) => sum + (typeof v === "number" ? v : 0) / (1 + rate) ** (years[i] - years[0]), 0);
 }
 
 // Load-shifting tariff at which the scenario's NPV is zero (the workbook's Goal Seek).

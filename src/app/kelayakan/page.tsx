@@ -13,6 +13,7 @@ import {
   applyRunCase,
   getInput,
   setInput as setWorkbookInput,
+  serviceTariffs,
   summaryValue,
   tariffForIrr,
   openFeasibilityWorkbook,
@@ -138,7 +139,7 @@ export default function FeasibilityPage() {
       const cut = rows.findIndex((r) => /data grafik/i.test(r.label));
       const table = (cut < 0 ? rows : rows.slice(0, cut)).map((r) => ({ ...r, values: yearValues(model, s.sheet, r.row) }));
       const series = (label: string) => (table.find((r) => r.label.toUpperCase() === label)?.values ?? []).map(num);
-      return { ...s, table, series };
+      return { ...s, tariffs: serviceTariffs(model, s), table, series };
     });
     return { input, summary, scenarios, original, cap };
   }, [model, overrides, selection, activeCase]);
@@ -648,8 +649,9 @@ export default function FeasibilityPage() {
   );
 }
 
-// Goal Seek on IRR: finds the tariff of one BESS service that gives the target IRR, per
-// scenario, and writes it to the inputs (so it can be reset like any other change).
+// Goal Seek on IRR: finds the BESS LCOS (16 Nov workbook) or the tariff of one BESS service
+// (30 Oct) that gives the target IRR, per scenario, and writes it to the inputs (so it can be
+// reset like any other change).
 function TariffSolver({
   model,
   scenarios,
@@ -672,6 +674,9 @@ function TariffSolver({
   const kinds = scenarios[0]?.tariffs ?? [];
   if (!kinds.length) return null;
   const short = (label: string) => englishLabel(label).replace(/\s+(energy|availability)\s+tariff$/i, "");
+  const isLcos = kinds.some((t) => /lcos/i.test(t.label));
+  // USD/kWh also in USD/MWh, the unit LCOS is usually quoted in.
+  const perMwh = (x: Scalar, unit: string) => (typeof x === "number" && /^usd\/kwh$/i.test(unit.trim()) ? ` (${fmt(x * 1000)} USD/MWh)` : "");
 
   const solve = () => {
     setBusy(true);
@@ -688,12 +693,17 @@ function TariffSolver({
         const x = tariffForIrr(model, s, t.addr, goal / 100);
         const name = `${englishLabel(s.name)} (${englishLabel(s.site)})`;
         if (x === null)
-          out.push({ ok: false, text: `${name}: no ${short(t.label).toLowerCase()} tariff reaches IRR ${fmt(goal)} % — is this service switched on?` });
+          out.push({
+            ok: false,
+            text: /lcos/i.test(t.label)
+              ? `${name}: no BESS LCOS ≥ 0 reaches IRR ${fmt(goal)} % — the IRR is already above it at LCOS 0, or the BESS adds no energy (check the BESS size and target CF).`
+              : `${name}: no ${short(t.label).toLowerCase()} tariff reaches IRR ${fmt(goal)} % — is this service switched on?`,
+          });
         else {
           values[t.addr] = x;
           out.push({
             ok: true,
-            text: `${name}: ${englishLabel(t.label).toLowerCase()} ${show(x, t.unit)} ${englishUnit(t.unit)} (was ${show(was, t.unit)}) → IRR ${fmt(goal)} %`,
+            text: `${name}: ${englishLabel(t.label)} ${show(x, t.unit)} ${englishUnit(t.unit)}${perMwh(x, t.unit)} (was ${show(was, t.unit)}) → IRR ${fmt(goal)} %`,
           });
         }
       }
@@ -706,7 +716,11 @@ function TariffSolver({
   return (
     <Card
       title="Target IRR"
-      description="Finds the tariff that reaches a target IRR, like Excel's Goal Seek."
+      description={
+        isLcos
+          ? "Finds the BESS LCOS (price of the extra energy, added to the plant HPP) that reaches a target IRR, like the workbook's Target-IRR macro."
+          : "Finds the tariff that reaches a target IRR, like Excel's Goal Seek."
+      }
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-4">
@@ -715,9 +729,11 @@ function TariffSolver({
               <NumInput ariaLabel="Target IRR" value={goal} onChange={(v) => setTarget(v)} />
             </Field>
           </div>
-          <Field label="Tariff to change">
-            <Segmented ariaLabel="Tariff to change" value={k} options={kinds.map((t, i) => ({ value: String(i), label: short(t.label), title: englishLabel(t.label) }))} onChange={setK} />
-          </Field>
+          {kinds.length > 1 && (
+            <Field label="Tariff to change">
+              <Segmented ariaLabel="Tariff to change" value={k} options={kinds.map((t, i) => ({ value: String(i), label: short(t.label), title: englishLabel(t.label) }))} onChange={setK} />
+            </Field>
+          )}
           {scenarios.length > 1 && (
             <Field label="Scenario">
               <Segmented
@@ -730,7 +746,7 @@ function TariffSolver({
           )}
           <Button variant="accent" disabled={busy || !Number.isFinite(goal)} onClick={solve}>
             <Target size={14} aria-hidden />
-            {busy ? "Solving…" : "Solve"}
+            {busy ? "Solving…" : isLcos ? "Find LCOS" : "Solve"}
           </Button>
         </div>
         {Number.isFinite(discount) && Math.abs(goal - discount * 100) < 1e-9 && (
