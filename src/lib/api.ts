@@ -16,18 +16,29 @@ const TIMEOUT_MESSAGE = "The model computer didn't answer in time. Try again.";
 // Message for a failed request, including "not reachable": user actions must never fail silently.
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// The backend can be briefly away (starting up, restarting, busy): keep retrying this long
+// before telling the user it isn't reachable.
+const OFFLINE_RETRY_MS = 30_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function call<T>(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<T> {
+  const giveUpAt = Date.now() + OFFLINE_RETRY_MS;
   let res: Response;
-  try {
-    res = await fetch(path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (e) {
-    // A timeout means the backend is there but slow; anything else means it can't be reached.
-    if (e instanceof DOMException && e.name === "TimeoutError") throw new ApiError(TIMEOUT_MESSAGE);
-    throw new ApiError(OFFLINE_MESSAGE, true);
-  }
-  // The Next.js proxy answers with a plain-text 5xx when nothing listens on port 8000.
-  if (res.status >= 500 && !res.headers.get("content-type")?.includes("json")) {
-    throw new ApiError(OFFLINE_MESSAGE, true);
+  for (;;) {
+    try {
+      res = await fetch(path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      // A timeout means the backend is there but slow; anything else means it can't be reached.
+      if (e instanceof DOMException && e.name === "TimeoutError") throw new ApiError(TIMEOUT_MESSAGE);
+      if (Date.now() < giveUpAt) { await sleep(1500); continue; }
+      throw new ApiError(OFFLINE_MESSAGE, true);
+    }
+    // The Next.js proxy answers with a plain-text 5xx when the backend isn't listening.
+    if (res.status >= 500 && !res.headers.get("content-type")?.includes("json")) {
+      if (Date.now() < giveUpAt) { await sleep(1500); continue; }
+      throw new ApiError(OFFLINE_MESSAGE, true);
+    }
+    break;
   }
   if (!res.ok) {
     let detail = res.statusText;
